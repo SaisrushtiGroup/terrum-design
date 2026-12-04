@@ -97,6 +97,7 @@ test('Next and public/ static assets skip the proxy', () => {
     '/_next/image?url=%2Fpascal.svg&w=64&q=75',
     '/favicon.ico',
     '/pascal-logo-shape.svg',
+    '/terrum-logo.svg',
     '/audios/sfx/snapshot_capture.mp3',
     '/demos/demo_1.json',
     '/fonts/PlusJakartaSans-SemiBold.ttf',

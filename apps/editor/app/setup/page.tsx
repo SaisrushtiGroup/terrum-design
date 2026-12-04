@@ -2,13 +2,13 @@ import type { Metadata } from 'next'
 import { AppCard } from '@/components/app-shell'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Set up · Pascal' }
+export const metadata: Metadata = { title: 'Set up · Terrum Design' }
 
 const VARIABLES = [
   ['PASCAL_ADMIN_PASSWORD', 'The password that unlocks this editor. Required on a network host.'],
   [
     'PASCAL_PUBLIC_URL',
-    'The address people use to reach it, for example https://pascal.example.com.',
+    'The address people use to reach it, for example https://design.example.com.',
   ],
   [
     'PASCAL_SCENE_API_TOKEN',

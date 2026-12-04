@@ -126,25 +126,16 @@ export function EmbedViewer({ id, name, graph, chrome = true }: EmbedViewerProps
       </ViewerErrorBoundary>
 
       {!isFirstPersonMode && (
-        <a
+        <div
           // The floorplan keeps its zoom buttons in the bottom-right corner; sit above them.
           className={cn(
-            'corner-smooth absolute z-20 inline-flex items-center gap-1.5 rounded-2xl border border-border/40 bg-background/95 px-3 py-2 font-medium text-foreground text-xs shadow-elevation-4 backdrop-blur-xl transition-colors hover:bg-background',
+            'corner-smooth absolute z-20 inline-flex items-center gap-2 rounded-2xl border border-border/40 bg-background/95 px-3 py-2 font-medium text-foreground text-xs shadow-elevation-4 backdrop-blur-xl',
             stageMode === '3d' ? 'right-3 bottom-3' : 'right-4 bottom-16',
           )}
-          href="https://editor.pascal.app"
-          rel="noopener"
-          target="_blank"
         >
-          <Image
-            alt=""
-            className="h-3.5 w-3.5 invert"
-            height={14}
-            src="/pascal-logo-shape.svg"
-            width={14}
-          />
-          Made with Pascal
-        </a>
+          <Image alt="" className="h-3.5 w-auto" height={14} src="/terrum-logo.svg" width={68} />
+          Made with Terrum Design
+        </div>
       )}
     </div>
   )

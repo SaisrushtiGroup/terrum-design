@@ -1,6 +1,7 @@
 import { registerBundledLocales } from '@pascal-app/editor/locales'
 import { Agentation } from 'agentation'
 import { GeistPixelSquare } from 'geist/font/pixel'
+import type { Metadata } from 'next'
 import { Barlow, Inter } from 'next/font/google'
 import localFont from 'next/font/local'
 import { headers } from 'next/headers'
@@ -33,6 +34,10 @@ const barlow = Barlow({
   variable: '--font-barlow',
   display: 'swap',
 })
+
+export const metadata: Metadata = {
+  title: 'Terrum Design',
+}
 
 export default async function RootLayout({
   children,

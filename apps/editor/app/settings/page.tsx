@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Link from 'next/link'
@@ -8,7 +8,7 @@ import { resolvePublicUrl } from '@/lib/public-url'
 import { resolveAuthMode } from '@/lib/self-host-auth'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Settings · Pascal' }
+export const metadata: Metadata = { title: 'Settings · Terrum Design' }
 
 /** Server components see headers, not a Request; the auth helpers want the latter. */
 async function currentRequest(): Promise<Request> {
@@ -72,11 +72,6 @@ export default async function SettingsPage() {
               </div>
             </Section>
           )}
-
-          <Section title="About">
-            <ExternalRow href="https://github.com/pascalorg/editor" label="Source code" />
-            <ExternalRow href="https://editor.pascal.app/docs" label="Documentation" />
-          </Section>
         </div>
       </main>
     </AppShell>
@@ -100,22 +95,5 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="min-w-0 truncate text-right">{children}</span>
     </div>
-  )
-}
-
-function ExternalRow({ href, label }: { href: string; label: string }) {
-  return (
-    <a
-      className="flex items-center justify-between gap-4 px-4 py-3 text-sm transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent"
-      href={href}
-      rel="noreferrer"
-      target="_blank"
-    >
-      <span>{label}</span>
-      <span className="flex items-center gap-1.5 text-muted-foreground">
-        {href.replace(/^https:\/\//, '')}
-        <ExternalLink className="h-3.5 w-3.5" />
-      </span>
-    </a>
   )
 }

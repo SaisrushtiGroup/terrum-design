@@ -30,8 +30,9 @@ export function UnsupportedGpuViewerFallback() {
           3D viewer unavailable
         </h2>
         <p style={{ margin: '8px 0 0', color: '#525252', fontSize: 14, lineHeight: '20px' }}>
-          This browser or environment could not initialize WebGPU or WebGL, so Pascal cannot render
-          the 3D scene here. Try opening the editor in a browser with hardware acceleration enabled.
+          This browser or environment could not initialize WebGPU or WebGL, so Terrum Design cannot
+          render the 3D scene here. Try opening the editor in a browser with hardware acceleration
+          enabled.
         </p>
       </div>
     </div>

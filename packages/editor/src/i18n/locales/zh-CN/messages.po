@@ -13,11 +13,11 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-# Source-Hash: 8ffb1c5066e53a8d
-# Review: required
 # AI-Provider: claude-code
 # AI-Model: claude-opus-5-5
-# English: "Pascal home"
+# English: "Terrum Design home"
+# Source-Hash: 8ffb1c5066e53a8d
+# Review: required
 #: apps/editor/components/app-home-link.tsx
 #, fuzzy
 msgid "app.appShell.pascalHome"
@@ -2185,21 +2185,21 @@ msgstr "选择"
 msgid "editor.actionMenu.followPascalPill.resumeFollowing"
 msgstr "恢复跟随"
 
-# Source-Hash: 4f073f8051cca3ef
-# Review: required
 # AI-Provider: claude-code
 # AI-Model: claude-opus-5-5
-# English: "Follow Pascal: Off"
+# English: "Follow Terrum Design: Off"
+# Source-Hash: 4f073f8051cca3ef
+# Review: required
 #: packages/viewer/src/ui/components/follow-pascal-toggle.tsx
 #, fuzzy
 msgid "editor.actionMenu.followPascalToggle.off"
 msgstr "跟随 Pascal：关"
 
-# Source-Hash: 328ea04bb8cd12f4
-# Review: required
 # AI-Provider: claude-code
 # AI-Model: claude-opus-5-5
-# English: "Follow Pascal: On"
+# English: "Follow Terrum Design: On"
+# Source-Hash: 328ea04bb8cd12f4
+# Review: required
 #: packages/viewer/src/ui/components/follow-pascal-toggle.tsx
 #, fuzzy
 msgid "editor.actionMenu.followPascalToggle.on"
@@ -2467,9 +2467,9 @@ msgstr "评论 (C)"
 
 # AI-Provider: claude-code
 # AI-Model: claude-opus-5-5
-# English: "Comment works in 2D and 3D views"
 # Source-Hash: 89c8b644c569d305
 # Review: required
+# English: "Comment works in 2D and 3D views"
 #: packages/editor/src/components/ui/action-menu/point-ask-button.tsx
 #, fuzzy
 msgid "editor.actionMenu.pointAskButton.pointAndAskWorksInThe"

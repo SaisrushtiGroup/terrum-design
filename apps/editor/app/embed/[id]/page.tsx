@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<'/embed/[id]'>): Pr
   const { id } = await params
   const scene = await loadSharedScene(id)
   return {
-    title: scene ? `${scene.name} · Pascal` : 'Pascal',
+    title: scene ? `${scene.name} · Terrum Design` : 'Terrum Design',
     robots: { index: false },
   }
 }

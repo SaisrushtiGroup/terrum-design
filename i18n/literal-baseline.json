@@ -2,7 +2,8 @@
   "version": 3,
   "files": {
     "apps/editor/app/embed/[id]/page.tsx": [
-      "{name} · Pascal"
+      "Terrum Design",
+      "{name} · Terrum Design"
     ],
     "apps/editor/app/import/import-client.tsx": [
       " · {?} m² of floor",
@@ -20,6 +21,9 @@
       "Import a scene",
       "Review the file before it becomes a scene. Nothing is created until you confirm."
     ],
+    "apps/editor/app/layout.tsx": [
+      "Terrum Design"
+    ],
     "apps/editor/app/login/login-form.tsx": [
       "Could not reach the editor.",
       "Password",
@@ -31,7 +35,7 @@
     "apps/editor/app/login/page.tsx": [
       "Enter the admin password set for this instance.",
       "Sign in to this editor",
-      "Sign in · Pascal"
+      "Sign in · Terrum Design"
     ],
     "apps/editor/app/page.tsx": [
       "Projects",
@@ -46,7 +50,6 @@
       "on this editor."
     ],
     "apps/editor/app/settings/page.tsx": [
-      "About",
       "Account",
       "Agent token",
       "Agents and scripts send the PASCAL_SCENE_API_TOKEN value in an Authorization: Bearer header.",
@@ -54,17 +57,15 @@
       "Configured",
       "Connect an agent",
       "Data directory",
-      "Documentation",
       "Instance",
       "Not configured",
       "Public URL",
       "Scene API",
       "Set PASCAL_SCENE_API_TOKEN on this instance, then send it in an Authorization: Bearer header from agents and scripts.",
       "Settings",
-      "Settings · Pascal",
+      "Settings · Terrum Design",
       "Sign out",
       "Signed in as the instance admin.",
-      "Source code",
       "Version",
       "development",
       "{publicUrl}/api/scenes",
@@ -72,8 +73,12 @@
     ],
     "apps/editor/app/setup/page.tsx": [
       "Set an admin password in the environment and restart. Until then, nothing is served from this address.",
-      "Set up · Pascal",
+      "Set up · Terrum Design",
       "This editor is reachable but not protected yet"
+    ],
+    "apps/editor/components/app-shell.tsx": [
+      "Design",
+      "Terrum Design"
     ],
     "apps/editor/components/create-project-button.tsx": [
       "Creating…",
@@ -82,7 +87,7 @@
       "New project"
     ],
     "apps/editor/components/embed-viewer.tsx": [
-      "Made with Pascal",
+      "Made with Terrum Design",
       "This project could not be shown in 3D here. Try a browser with hardware acceleration turned on."
     ],
     "apps/editor/components/scene-card.tsx": [
@@ -280,8 +285,8 @@
       "{label} details"
     ],
     "packages/editor/src/components/point-ask/bubble.tsx": [
-      "Ask Pascal",
-      "Ask Pascal",
+      "Ask Terrum Design",
+      "Ask Terrum Design",
       "Dictate",
       "Drag to move it aside",
       "No picture",
@@ -291,15 +296,15 @@
       "Remove {name}",
       "Send",
       "Stop dictating",
-      "What Pascal will see"
+      "What Terrum Design will see"
     ],
     "packages/editor/src/components/point-ask/hover-chip.tsx": [
-      "Pascal is working on this",
+      "Terrum Design is working on this",
       "⌥ the wall"
     ],
     "packages/editor/src/components/point-ask/mode-pill.tsx": [
       "Before",
-      "Point at anything to ask Pascal",
+      "Point at anything to ask Terrum Design",
       "· Esc to leave"
     ],
     "packages/editor/src/components/point-ask/pins.tsx": [
@@ -312,7 +317,7 @@
       "Open in chat",
       "Redo",
       "See why",
-      "Sent to Pascal",
+      "Sent to Terrum Design",
       "Showing before",
       "Try again",
       "Undo",
@@ -771,7 +776,7 @@
     ],
     "packages/viewer/src/components/viewer/unsupported-gpu-fallback.tsx": [
       "3D viewer unavailable",
-      "This browser or environment could not initialize WebGPU or WebGL, so Pascal cannot render the 3D scene here. Try opening the editor in a browser with hardware acceleration enabled."
+      "This browser or environment could not initialize WebGPU or WebGL, so Terrum Design cannot render the 3D scene here. Try opening the editor in a browser with hardware acceleration enabled."
     ],
     "packages/viewer/src/ui/components/scene-loader.tsx": [
       "Nothing was changed. Check your connection and try again.",

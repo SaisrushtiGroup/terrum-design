@@ -29,10 +29,13 @@ export function FollowPascalToggle({
       )}
       label={
         on
-          ? i18n._({ id: 'editor.actionMenu.followPascalToggle.on', message: 'Follow Pascal: On' })
+          ? i18n._({
+              id: 'editor.actionMenu.followPascalToggle.on',
+              message: 'Follow Terrum Design: On',
+            })
           : i18n._({
               id: 'editor.actionMenu.followPascalToggle.off',
-              message: 'Follow Pascal: Off',
+              message: 'Follow Terrum Design: Off',
             })
       }
       onClick={() => setOn(!on)}

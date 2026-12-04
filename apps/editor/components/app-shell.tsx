@@ -20,27 +20,32 @@ export function AppShell({ children, className }: { children: ReactNode; classNa
   )
 }
 
-export function PascalLogo({ className }: { className?: string }) {
+export function TerrumLogo({ className }: { className?: string }) {
   return (
-    <Image
-      alt="Pascal"
-      className={cn('h-5 w-auto invert', className)}
-      height={20}
-      priority
-      src="/pascal-logo-full.svg"
-      width={100}
-    />
+    <span className={cn('inline-flex items-center gap-1.5', className)}>
+      <Image
+        alt="Terrum Design"
+        className="h-5 w-auto"
+        height={20}
+        priority
+        src="/terrum-logo.svg"
+        width={96}
+      />
+      <span className="font-semibold text-[11px] text-foreground/85 uppercase tracking-wider">
+        Design
+      </span>
+    </span>
   )
 }
 
-export function PascalMark({ className }: { className?: string }) {
+export function TerrumMark({ className }: { className?: string }) {
   return (
     <Image
       alt=""
-      className={cn('h-5 w-5 invert', className)}
-      height={20}
-      src="/pascal-logo-shape.svg"
-      width={20}
+      className={cn('h-4 w-auto', className)}
+      height={16}
+      src="/terrum-logo.svg"
+      width={77}
     />
   )
 }
@@ -50,7 +55,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
     <header className="sticky top-0 z-20 border-border/50 border-b bg-sidebar">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-6">
         <AppHomeLink>
-          <PascalLogo />
+          <TerrumLogo />
         </AppHomeLink>
         <div className="flex items-center gap-2">{children}</div>
       </div>
@@ -68,7 +73,7 @@ export function AppCard({ children, className }: { children: ReactNode; classNam
           className,
         )}
       >
-        <PascalLogo className="h-4" />
+        <TerrumLogo />
         {children}
       </div>
     </AppShell>

@@ -5,7 +5,7 @@ import { useEditor } from '@pascal-app/editor'
 import { Eye, Pencil, Share2 } from 'lucide-react'
 import Link from 'next/link'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { PascalMark } from './app-shell'
+import { TerrumMark } from './app-shell'
 import { SharePanel } from './share-panel'
 
 interface EditorNavbarProps {
@@ -63,11 +63,11 @@ export function EditorNavbar({ sceneId, name, onRename }: EditorNavbarProps) {
       <div className="flex min-w-0 items-center gap-1.5 lg:gap-2">
         <Link
           aria-label={i18n._({ id: 'app.editorNavbar.allProjects', message: 'All projects' })}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-accent"
+          className="flex h-8 shrink-0 items-center justify-center rounded-lg px-1 transition-colors hover:bg-accent"
           href="/"
           title={i18n._({ id: 'app.editorNavbar.allProjects', message: 'All projects' })}
         >
-          <PascalMark />
+          <TerrumMark />
         </Link>
 
         <div className="h-5 w-px shrink-0 bg-border/50" />

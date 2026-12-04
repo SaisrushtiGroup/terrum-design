@@ -390,7 +390,7 @@ function BubbleView({
 
   return (
     <div className="pa-bwrap" ref={wrap}>
-      <div aria-label="Ask Pascal" className="pa-bub" ref={bub} role="dialog">
+      <div aria-label="Ask Terrum Design" className="pa-bub" ref={bub} role="dialog">
         <span className="pa-tail" ref={tail} />
         <div
           className="pa-ctx"
@@ -474,7 +474,11 @@ function BubbleView({
                   : undefined
               }
             >
-              <img alt="What Pascal will see" className="pa-thumb" src={bubble.crop.dataUrl} />
+              <img
+                alt="What Terrum Design will see"
+                className="pa-thumb"
+                src={bubble.crop.dataUrl}
+              />
               {bubble.crop.enriched?.segmented ? (
                 <span aria-hidden className="pa-thumb-mapbadge">
                   <i style={{ background: '#7dd3fc' }} />
@@ -495,7 +499,7 @@ function BubbleView({
           }}
         >
           <textarea
-            aria-label="Ask Pascal"
+            aria-label="Ask Terrum Design"
             onChange={(event) => patch({ draft: event.target.value, error: null })}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

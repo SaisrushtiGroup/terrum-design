@@ -6,20 +6,35 @@
 // inside the converter page; we use the bare Viewer + a custom toolbar
 // overlay instead.
 
-import { type AnyNode, type AnyNodeId, sceneRegistry, useScene } from '@pascal-app/core'
+import {
+  type AnyNode,
+  type AnyNodeId,
+  computeSceneBoundsXZ,
+  sceneRegistry,
+  useScene,
+} from '@pascal-app/core'
 import type { PascalSceneGraph } from '@pascal-app/ifc-converter'
-import { useViewer, Viewer } from '@pascal-app/viewer'
+import {
+  BATCHED_LAYER,
+  DEFAULT_FRAMING_EXCLUDED_TYPES,
+  SCENE_LAYER,
+  SHADOW_ONLY_LAYER,
+  SITE_GROUND,
+  SITE_HORIZON,
+  useViewer,
+  Viewer,
+} from '@pascal-app/viewer'
 import { CameraControls } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Box3, type Object3D, Vector3 } from 'three'
+import { Box3, type BufferGeometry, type InstancedMesh, type Object3D, Vector3 } from 'three'
 
 // Structural subset of drei's CameraControls. We can't import the real
 // type because `camera-controls` is a transitive dep of `@react-three/drei`,
 // not a direct one.
 type CameraControlsImpl = {
   fitToBox: (
-    target: Object3D,
+    target: Box3 | Object3D,
     enableTransition: boolean,
     options?: {
       paddingTop?: number
@@ -41,36 +56,101 @@ interface PascalSceneViewerProps {
   onSelectNode?: (nodeId: string | null) => void
 }
 
+const FRAMING_EXCLUDED_TYPES = new Set<string>(DEFAULT_FRAMING_EXCLUDED_TYPES)
+const scratchMeshBox = new Box3()
+
+function expandVisibleBounds(bounds: Box3, object: Object3D) {
+  if (!object.visible) return
+  if (object.userData?.[SITE_HORIZON] || object.userData?.[SITE_GROUND] === 'veil') return
+  const shadowOnly =
+    object.layers.isEnabled(SHADOW_ONLY_LAYER) &&
+    !object.layers.isEnabled(SCENE_LAYER) &&
+    !object.layers.isEnabled(BATCHED_LAYER)
+  if (shadowOnly) return
+
+  object.updateWorldMatrix(false, false)
+  const instanced = object as InstancedMesh
+  const geometry = (object as { geometry?: BufferGeometry }).geometry
+  if (instanced.isInstancedMesh) {
+    if (!instanced.boundingBox) instanced.computeBoundingBox()
+    if (instanced.boundingBox && !instanced.boundingBox.isEmpty()) {
+      bounds.union(scratchMeshBox.copy(instanced.boundingBox).applyMatrix4(object.matrixWorld))
+    }
+  } else if (geometry) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    if (geometry.boundingBox && !geometry.boundingBox.isEmpty()) {
+      bounds.union(scratchMeshBox.copy(geometry.boundingBox).applyMatrix4(object.matrixWorld))
+    }
+  }
+  for (const child of object.children) {
+    expandVisibleBounds(bounds, child)
+  }
+}
+
+/**
+ * Compute bounding box of the building geometry without `site` (whose
+ * `SiteRenderer` mounts a 6,000 m `SITE_HORIZON` disc that otherwise throws
+ * `controls.fitToBox(sceneRoot)` kilometres into empty sky).
+ */
+function computeFramingBox(): Box3 {
+  const box = new Box3()
+  for (const [type, ids] of Object.entries(sceneRegistry.byType)) {
+    if (FRAMING_EXCLUDED_TYPES.has(type)) continue
+    for (const id of ids) {
+      const object = sceneRegistry.nodes.get(id)
+      if (object) expandVisibleBounds(box, object)
+    }
+  }
+  if (!box.isEmpty()) return box
+
+  const xzBounds = computeSceneBoundsXZ(useScene.getState().nodes)
+  if (xzBounds) {
+    box.min.set(xzBounds.min[0], 0, xzBounds.min[1])
+    box.max.set(xzBounds.max[0], 3, xzBounds.max[1])
+  }
+  return box
+}
+
 // Inside the Canvas — watches the scene store and frames the camera onto
-// the rendered scene whenever a new model lands. Lives as a sibling of
+// the rendered scene whenever a new model lands (once its geometry finishes
+// settling) or when the user clicks Fit. Lives as a sibling of
 // `<CameraControls makeDefault />`, so `useThree(s => s.controls)` picks
 // up the active CameraControls instance.
-function AutoFit({ trigger }: { trigger: number }) {
-  const sceneRoot = useThree((s) => s.scene)
+function AutoFit({
+  sceneTrigger,
+  manualTrigger,
+  sceneReady,
+}: {
+  sceneTrigger: number
+  manualTrigger: number
+  sceneReady: boolean
+}) {
   const controls = useThree((s) => s.controls) as CameraControlsImpl | null
-  const lastFitRef = useRef(-1)
+  const lastFittedSceneRef = useRef(-1)
+  const lastFittedManualRef = useRef(0)
 
   useEffect(() => {
-    if (!controls || trigger === lastFitRef.current) return
-    // Defer two RAFs: the first commits the React tree, the second
-    // gives the per-frame geometry systems (wall mitering, slab build,
-    // floor-elevation lift) a tick to settle so the bounding box
-    // measures the final meshes, not their pre-build placeholders.
+    if (!controls) return
+    const manualPending = manualTrigger !== lastFittedManualRef.current
+    const scenePending = sceneReady && sceneTrigger !== lastFittedSceneRef.current
+    if (!manualPending && !scenePending) return
+
     let cancelled = false
     let id1 = 0
     const id0 = requestAnimationFrame(() => {
       if (cancelled) return
       id1 = requestAnimationFrame(() => {
         if (cancelled) return
-        const box = new Box3().setFromObject(sceneRoot)
+        const box = computeFramingBox()
         if (!box.isEmpty()) {
-          controls.fitToBox(sceneRoot, true, {
+          controls.fitToBox(box, true, {
             paddingTop: 1,
             paddingBottom: 1,
             paddingLeft: 1,
             paddingRight: 1,
           })
-          lastFitRef.current = trigger
+          if (scenePending) lastFittedSceneRef.current = sceneTrigger
+          if (manualPending) lastFittedManualRef.current = manualTrigger
         }
       })
     })
@@ -79,7 +159,7 @@ function AutoFit({ trigger }: { trigger: number }) {
       cancelAnimationFrame(id0)
       cancelAnimationFrame(id1)
     }
-  }, [trigger, sceneRoot, controls])
+  }, [sceneTrigger, manualTrigger, sceneReady, controls])
 
   return null
 }
@@ -89,17 +169,17 @@ function AutoFit({ trigger }: { trigger: number }) {
 // the scene registry), keeping the current orbit X/Z. Mirrors the
 // editor's CustomCameraControls level behaviour. Skips the initial
 // pre-selected level so it doesn't fight `<AutoFit>`'s first framing.
-function LevelFocus() {
+function LevelFocus({ sceneTrigger }: { sceneTrigger: number }) {
   const levelId = useViewer((s) => s.selection.levelId)
   const controls = useThree((s) => s.controls) as CameraControlsImpl | null
   const target = useRef(new Vector3())
-  const seededRef = useRef(false)
+  const seededSceneRef = useRef(-1)
 
   useEffect(() => {
     if (!controls) return
-    if (!seededRef.current) {
-      // First level we see is the auto-pre-selection — don't move.
-      seededRef.current = true
+    if (seededSceneRef.current !== sceneTrigger) {
+      // First level we see for this loaded scene is the auto-pre-selection — don't move.
+      seededSceneRef.current = sceneTrigger
       return
     }
     if (!levelId) return
@@ -107,7 +187,7 @@ function LevelFocus() {
     if (!levelMesh) return
     controls.getTarget(target.current)
     controls.moveTo(target.current.x, levelMesh.position.y, target.current.z, true)
-  }, [levelId, controls])
+  }, [levelId, controls, sceneTrigger])
 
   return null
 }
@@ -119,13 +199,16 @@ export default function PascalSceneViewer({
 }: PascalSceneViewerProps) {
   const setScene = useScene((s) => s.setScene)
   const setSelection = useViewer((s) => s.setSelection)
-  const [fitTrigger, setFitTrigger] = useState(0)
+  const [sceneTrigger, setSceneTrigger] = useState(0)
+  const [manualTrigger, setManualTrigger] = useState(0)
+  const [sceneReady, setSceneReady] = useState(false)
 
   // Push the scene into the shared store + skip the SelectionManager's
   // building/level drill-down by pre-selecting both so clicks on
   // walls/items resolve to wall/item selection immediately. Bumping
-  // fitTrigger forces the `<AutoFit>` inside the Canvas to re-frame.
+  // sceneTrigger resets readiness and frames once the scene builds.
   useEffect(() => {
+    setSceneReady(false)
     setScene(sceneGraph.nodes as Record<AnyNodeId, AnyNode>, sceneGraph.rootNodeIds as AnyNodeId[])
     const allNodes = Object.values(sceneGraph.nodes) as AnyNode[]
     const firstBuilding = allNodes.find((n) => n.type === 'building')
@@ -136,7 +219,7 @@ export default function PascalSceneViewer({
       zoneId: null,
       selectedIds: [],
     })
-    setFitTrigger((n) => n + 1)
+    setSceneTrigger((n) => n + 1)
   }, [sceneGraph, setScene, setSelection])
 
   // Bridge `useViewer.selection.selectedIds[0]` (the SelectionManager's
@@ -149,7 +232,7 @@ export default function PascalSceneViewer({
   }, [selectedIds, zoneId, onSelectNode])
 
   const onFit = useCallback(() => {
-    setFitTrigger((n) => n + 1)
+    setManualTrigger((n) => n + 1)
   }, [])
 
   return (
@@ -173,10 +256,14 @@ export default function PascalSceneViewer({
           <LevelSelector />
         </div>
       </div>
-      <Viewer>
+      <Viewer onSceneReadyChange={setSceneReady} sceneReadyKey={sceneTrigger}>
         <CameraControls makeDefault />
-        <AutoFit trigger={fitTrigger} />
-        <LevelFocus />
+        <AutoFit
+          manualTrigger={manualTrigger}
+          sceneReady={sceneReady}
+          sceneTrigger={sceneTrigger}
+        />
+        <LevelFocus sceneTrigger={sceneTrigger} />
       </Viewer>
     </div>
   )

@@ -219,8 +219,32 @@ export class IfcBuilder {
     return { wall, placement }
   }
 
-  /** A door centred `station` metres along the wall from its start. */
-  door(host: { wall: number; placement: number }, station: number, width = 0.9, height = 2.1) {
+  /**
+   * A wall known only by its plan outline: no Axis curve, an unrotated
+   * placement at the storey origin and an arbitrary closed profile drawn
+   * straight in plan coordinates, as IfcOpenShell scripts often write them.
+   */
+  outlineWall(outline: Vec2[], height = 2.7) {
+    const placement = this.placement([0, 0, 0])
+    const body = this.body(outline, height)
+    const wall = this.add(
+      `IFCWALL(${this.guid()},$,'Wall',$,$,#${placement},#${this.shape(body)},$,.STANDARD.)`,
+    )
+    this.contained.push(wall)
+    return { wall, placement }
+  }
+
+  /**
+   * A door centred `station` metres along the wall from its start. `withBody`
+   * gives the door a leaf of its own (most fixtures leave it bodiless).
+   */
+  door(
+    host: { wall: number; placement: number },
+    station: number,
+    width = 0.9,
+    height = 2.1,
+    withBody = false,
+  ) {
     const axis2 = this.add(
       `IFCAXIS2PLACEMENT3D(#${this.point([station, 0, 0])},#${this.direction([0, 0, 1])},#${this.direction([1, 0, 0])})`,
     )
@@ -238,8 +262,21 @@ export class IfcBuilder {
       `IFCOPENINGELEMENT(${this.guid()},$,'Opening',$,$,#${placement},#${this.shape(body)},$,.OPENING.)`,
     )
     this.add(`IFCRELVOIDSELEMENT(${this.guid()},$,$,$,#${host.wall},#${opening})`)
+    const leaf = withBody
+      ? `#${this.shape(
+          this.body(
+            [
+              [-width / 2, -0.03],
+              [width / 2, -0.03],
+              [width / 2, 0.03],
+              [-width / 2, 0.03],
+            ],
+            height,
+          ),
+        )}`
+      : '$'
     const door = this.add(
-      `IFCDOOR(${this.guid()},$,'Door',$,$,#${placement},$,$,${num(height)},${num(width)},.DOOR.,.SINGLE_SWING_LEFT.,$)`,
+      `IFCDOOR(${this.guid()},$,'Door',$,$,#${placement},${leaf},$,${num(height)},${num(width)},.DOOR.,.SINGLE_SWING_LEFT.,$)`,
     )
     this.add(`IFCRELFILLSELEMENT(${this.guid()},$,$,$,#${opening},#${door})`)
     this.contained.push(door)
@@ -318,6 +355,64 @@ export class IfcBuilder {
     )
     this.contained.push(furnishing)
     return furnishing
+  }
+
+  /**
+   * A staircase written as one IfcStair whose body holds one extruded block
+   * per step, each `rise` high and starting where the last one ended (the
+   * IfcOpenShell pattern). `flight` also aggregates an IfcStairFlight with a
+   * body of its own under the stair, as authoring tools that model parts do.
+   */
+  steppedStair(treads: Vec2[][], rise: number, options: { flight?: boolean } = {}) {
+    const up = this.direction([0, 0, 1])
+    const solids = treads.map((outline, index) => {
+      const position = this.add(`IFCAXIS2PLACEMENT3D(#${this.point([0, 0, index * rise])},$,$)`)
+      return this.add(
+        `IFCEXTRUDEDAREASOLID(#${this.profile(outline)},#${position},#${up},${num(rise)})`,
+      )
+    })
+    const body = this.add(
+      `IFCSHAPEREPRESENTATION(#8,'Body','SweptSolid',(${solids.map((id) => `#${id}`).join(',')}))`,
+    )
+    const stair = this.add(
+      `IFCSTAIR(${this.guid()},$,'Stair',$,$,#${this.placement([0, 0, 0])},#${this.shape(body)},$,.NOTDEFINED.)`,
+    )
+    this.contained.push(stair)
+    let flight: number | undefined
+    if (options.flight) {
+      flight = this.add(
+        `IFCSTAIRFLIGHT(${this.guid()},$,'Flight',$,$,#${this.placement([0, 0, 0])},#${this.shape(
+          this.body(treads[0]!, rise * treads.length),
+        )},$,$,$,$,$,.NOTDEFINED.)`,
+      )
+      this.add(`IFCRELAGGREGATES(${this.guid()},$,$,$,#${stair},(#${flight}))`)
+    }
+    return { stair, flight }
+  }
+
+  /** Another storey in the building, at `elevation`. */
+  extraStorey(name: string, elevation: number) {
+    const axis = this.add(`IFCAXIS2PLACEMENT3D(#${this.point([0, 0, elevation])},$,$)`)
+    const placement = this.add(`IFCLOCALPLACEMENT(#22,#${axis})`)
+    const storey = this.add(
+      `IFCBUILDINGSTOREY(${this.guid()},$,'${name}',$,$,#${placement},$,$,.ELEMENT.,${num(elevation)})`,
+    )
+    this.add(`IFCRELAGGREGATES(${this.guid()},$,$,$,#23,(#${storey}))`)
+    return { storey, placement }
+  }
+
+  /**
+   * A door on `storey` at plan point `at` with no opening or fill relationship
+   * naming its wall, so the importer has to find one.
+   */
+  looseDoor(storey: { storey: number; placement: number }, at: Vec2, width = 0.9, height = 2.1) {
+    const axis = this.add(`IFCAXIS2PLACEMENT3D(#${this.point([at[0], at[1], 0])},$,$)`)
+    const placement = this.add(`IFCLOCALPLACEMENT(#${storey.placement},#${axis})`)
+    const door = this.add(
+      `IFCDOOR(${this.guid()},$,'Door',$,$,#${placement},$,$,${num(height)},${num(width)},.DOOR.,.SINGLE_SWING_LEFT.,$)`,
+    )
+    this.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${this.guid()},$,$,$,(#${door}),#${storey.storey})`)
+    return door
   }
 
   /** The property set a Pascal export writes: the node's id and type. */

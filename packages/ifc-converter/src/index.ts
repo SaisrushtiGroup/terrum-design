@@ -518,6 +518,117 @@ function findExtrusionPosition(ifcApi: WebIFC.IfcAPI, modelID: number, item: any
 // extrusion Position frame: the profile's own Position is applied, so a
 // rectangle authored at (L/2, 0) keeps its offset instead of collapsing onto
 // the placement origin. Returns the ring counter-clockwise.
+/**
+ * The centre line of a wall known only by its plan outline. The wall is the
+ * smallest rectangle around the outline (tried along every edge of its convex
+ * hull, so a rotated or mitred outline still fits); it runs along that
+ * rectangle's long side, through the middle of its short side. The line
+ * points along +x (or +y when it runs exactly north–south), which keeps the
+ * start → end order an east–west outline always had. `fill` is the share of
+ * that rectangle the outline covers: near 1 for a straight wall, small for an
+ * outline that bends round (a U-shaped parapet, an L).
+ */
+function outlineCentreline(
+  points: readonly (readonly number[])[],
+): { start: [number, number]; end: [number, number]; thickness: number; fill: number } | null {
+  const hull = convexHull(points.map((point) => [point[0] ?? 0, point[1] ?? 0] as [number, number]))
+  if (hull.length < 3) return null
+
+  let best: { u: [number, number]; uMin: number; uMax: number; vMin: number; vMax: number } | null =
+    null
+  let bestArea = Number.POSITIVE_INFINITY
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i]!
+    const b = hull[(i + 1) % hull.length]!
+    const edge = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (edge < 1e-12) continue
+    const u: [number, number] = [(b[0] - a[0]) / edge, (b[1] - a[1]) / edge]
+    let uMin = Number.POSITIVE_INFINITY
+    let uMax = Number.NEGATIVE_INFINITY
+    let vMin = Number.POSITIVE_INFINITY
+    let vMax = Number.NEGATIVE_INFINITY
+    for (const [x, y] of hull) {
+      const along = x * u[0] + y * u[1]
+      const across = -x * u[1] + y * u[0]
+      uMin = Math.min(uMin, along)
+      uMax = Math.max(uMax, along)
+      vMin = Math.min(vMin, across)
+      vMax = Math.max(vMax, across)
+    }
+    const area = (uMax - uMin) * (vMax - vMin)
+    if (area < bestArea) {
+      bestArea = area
+      best = { u, uMin, uMax, vMin, vMax }
+    }
+  }
+  if (!best) return null
+
+  const { u, uMin, uMax, vMin, vMax } = best
+  const v: [number, number] = [-u[1], u[0]]
+  const toPlan = (along: number, across: number): [number, number] => [
+    along * u[0] + across * v[0],
+    along * u[1] + across * v[1],
+  ]
+  const uMid = (uMin + uMax) / 2
+  const vMid = (vMin + vMax) / 2
+  const runsAlongU = uMax - uMin >= vMax - vMin
+  let start = runsAlongU ? toPlan(uMin, vMid) : toPlan(uMid, vMin)
+  let end = runsAlongU ? toPlan(uMax, vMid) : toPlan(uMid, vMax)
+  const dx = end[0] - start[0]
+  const dy = end[1] - start[1]
+  if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0)) [start, end] = [end, start]
+  const thickness = runsAlongU ? vMax - vMin : uMax - uMin
+  let twiceArea = 0
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!
+    const q = points[(i + 1) % points.length]!
+    twiceArea += (p[0] ?? 0) * (q[1] ?? 0) - (q[0] ?? 0) * (p[1] ?? 0)
+  }
+  const fill = bestArea > 0 ? Math.abs(twiceArea) / 2 / bestArea : 0
+  return { start, end, thickness, fill }
+}
+
+/**
+ * A straight Pascal wall can stand in for an outline only when the outline is
+ * mostly that wall: below half, more of the wall would be empty space than
+ * outline, and the outline is left as its own exact shape.
+ */
+const MIN_STRAIGHT_WALL_FILL = 0.5
+
+/** Convex hull of plan points, counter-clockwise, without repeated points. */
+function convexHull(points: [number, number][]): [number, number][] {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  const unique = sorted.filter(
+    (point, index) =>
+      index === 0 ||
+      Math.abs(point[0] - sorted[index - 1]![0]) > 1e-12 ||
+      Math.abs(point[1] - sorted[index - 1]![1]) > 1e-12,
+  )
+  if (unique.length < 3) return unique
+  const turn = (o: [number, number], a: [number, number], b: [number, number]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lower: [number, number][] = []
+  for (const point of unique) {
+    while (
+      lower.length >= 2 &&
+      turn(lower[lower.length - 2]!, lower[lower.length - 1]!, point) <= 0
+    )
+      lower.pop()
+    lower.push(point)
+  }
+  const upper: [number, number][] = []
+  for (let i = unique.length - 1; i >= 0; i--) {
+    const point = unique[i]!
+    while (
+      upper.length >= 2 &&
+      turn(upper[upper.length - 2]!, upper[upper.length - 1]!, point) <= 0
+    )
+      upper.pop()
+    upper.push(point)
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)]
+}
+
 function rectangleCorners(body: ExtrusionData): number[][] {
   const halfX = (body.xDim ?? 0) / 2
   const halfY = (body.yDim ?? body.xDim ?? 0) / 2
@@ -1565,6 +1676,7 @@ export async function convertIfcToPascalWithReport(
       let thickness: number | undefined
       let height: number | undefined
       let onReferenceLine = false
+      let bentOutline = false
 
       try {
         // Resolve world placement
@@ -1617,14 +1729,18 @@ export async function convertIfcToPascalWithReport(
           let localStart: number[] | null = null
           let localEnd: number[] | null = null
 
-          if (body.profilePoints && body.profilePoints.length >= 3) {
-            const xs = body.profilePoints.map((point) => point[0])
-            const ys = body.profilePoints.map((point) => point[1])
-            const minX = Math.min(...xs)
-            const maxX = Math.max(...xs)
-            const centerY = (Math.min(...ys) + Math.max(...ys)) / 2
-            localStart = [minX, centerY, 0]
-            localEnd = [maxX, centerY, 0]
+          const outline =
+            body.profilePoints && body.profilePoints.length >= 3
+              ? outlineCentreline(body.profilePoints)
+              : null
+          if (outline) {
+            // An outline drawn straight in plan coordinates says nothing about
+            // which way the wall runs: its length is the long side of the
+            // outline, whatever direction that is, and its thickness the short.
+            localStart = [outline.start[0], outline.start[1], 0]
+            localEnd = [outline.end[0], outline.end[1], 0]
+            if (!dimForThickness) thickness = outline.thickness * unitFactor
+            bentOutline = outline.fill < MIN_STRAIGHT_WALL_FILL
           } else if (body.xDim) {
             // Rectangle profiles carry their outline in XDim/YDim plus their
             // own Position. The wall's axis is the profile's own x: from the
@@ -1652,8 +1768,10 @@ export async function convertIfcToPascalWithReport(
         // keep defaults
       }
 
-      // Skip walls where we couldn't determine geometry
-      if (!end) {
+      // Skip walls where we couldn't determine geometry. A wall whose outline
+      // bends round (one IfcWall drawn as a U or an L) is no straight wall
+      // either: the imported-mesh pass keeps its exact shape instead.
+      if (!end || bentOutline) {
         expressIdToNodeId.delete(wallExpressID)
         continue
       }
@@ -1946,6 +2064,8 @@ export async function convertIfcToPascalWithReport(
 
   type WallInfo = {
     nodeId: string
+    /** The level the wall stands on: openings are only hosted on their own floor. */
+    levelId: string | null
     start: [number, number]
     end: [number, number]
     length: number
@@ -1968,7 +2088,14 @@ export async function convertIfcToPascalWithReport(
     } catch {
       /* keep baseY = 0 */
     }
-    wallInfos.push({ nodeId: wallNodeId, start: w.start, end: w.end, length, baseY })
+    wallInfos.push({
+      nodeId: wallNodeId,
+      levelId: w.parentId ?? null,
+      start: w.start,
+      end: w.end,
+      length,
+      baseY,
+    })
   }
 
   // Pick the host wall for an opening at ground-plane point [x, y] with
@@ -1979,9 +2106,11 @@ export async function convertIfcToPascalWithReport(
   // onto a 0.4m stub, so its CSG cutout overflows and breaks the wall.
   // Returns the along-wall position already clamped so the opening
   // footprint stays inside the wall.
-  const findHostWall = (x: number, y: number, width: number) => {
+  const findHostWall = (x: number, y: number, width: number, levelId: string | null) => {
     let best: { info: WallInfo; along: number; dist: number; fits: boolean } | null = null
     for (const info of wallInfos) {
+      // A wall at the same plan position on another floor is no host.
+      if (levelId && info.levelId && info.levelId !== levelId) continue
       const dx = info.end[0] - info.start[0]
       const dy = info.end[1] - info.start[1]
       const lenSq = dx * dx + dy * dy
@@ -2012,8 +2141,22 @@ export async function convertIfcToPascalWithReport(
     return best
   }
 
+  // The host each opening's void/fill chain names, where it names one.
+  const namedHostOfFill = new Map<number, number>()
+  for (const [hostId, openingIds] of hostToOpenings)
+    for (const openingId of openingIds) {
+      const fillId = openingToFill.get(openingId)
+      if (fillId !== undefined) namedHostOfFill.set(fillId, hostId)
+    }
+
   for (const fillId of [...doorExpressIds, ...windowExpressIds]) {
     if (expressIdToNodeId.has(fillId)) continue
+    // An opening the file cuts into an element that is no Pascal wall (one
+    // kept as its exact shape) stays an exact shape in that element's hole,
+    // not moved into a neighbouring wall the file never put it in.
+    const namedHost = namedHostOfFill.get(fillId)
+    if (namedHost !== undefined && nodes[expressIdToNodeId.get(namedHost) ?? '']?.type !== 'wall')
+      continue
     try {
       const element = ifcApi.GetLine(modelID, fillId)
       const isDoor = doorExpressIds.has(fillId)
@@ -2043,7 +2186,9 @@ export async function convertIfcToPascalWithReport(
       }
 
       const effWidth = width ?? (isDoor ? 0.9 : 1.0)
-      const hosted = scene ? findHostWall(scene[0], scene[1], effWidth) : null
+      const hosted = scene
+        ? findHostWall(scene[0], scene[1], effWidth, resolveElementParent(fillId))
+        : null
 
       // Native Pascal openings require a native Pascal wall. Preserve
       // unhosted openings as exact IFC meshes instead of inventing a
@@ -2642,6 +2787,9 @@ export async function convertIfcToPascalWithReport(
   addFallbackType(WebIFC.IFCFOOTING, 'IFCFOOTING')
   addFallbackType(WebIFC.IFCGEOGRAPHICELEMENT, 'IFCGEOGRAPHICELEMENT')
   addFallbackType(WebIFC.IFCSTAIRFLIGHT, 'IFCSTAIRFLIGHT')
+  // A whole staircase drawn as one element (its steps as items of a single
+  // body, as IfcOpenShell scripts write them) has no flights to fall back on.
+  addFallbackType(WebIFC.IFCSTAIR, 'IFCSTAIR')
   addFallbackType(WebIFC.IFCSPACE, 'IFCSPACE')
   addFallbackType(WebIFC.IFCWALL, 'IFCWALL')
   addFallbackType(WebIFC.IFCWALLSTANDARDCASE, 'IFCWALLSTANDARDCASE')
@@ -2662,6 +2810,13 @@ export async function convertIfcToPascalWithReport(
     for (let i = 0; i < elements.size(); i++) {
       const expressId = elements.get(i)
       if (expressIdToNodeId.has(expressId)) continue
+      // A staircase whose flights or landings already came through is drawn by
+      // them; its own body, when it has one, would draw the stair twice.
+      if (
+        ifcTypeName === 'IFCSTAIR' &&
+        [...(childrenMap.get(expressId) ?? [])].some((part) => expressIdToNodeId.has(part))
+      )
+        continue
       const element = ifcApi.GetLine(modelID, expressId)
       const parentNodeId = resolveElementParent(expressId)
       const primitives = importedMeshPrimitivesFor(expressId)

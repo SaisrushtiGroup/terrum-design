@@ -240,6 +240,19 @@ const STAIR_FLIGHT: ElementClass = {
   tail: (tag) => [tag, null, null, null, null, enumValue('NOTDEFINED')],
 }
 
+/**
+ * A door or window kept as its exact mesh (one cut into an element that is
+ * itself a mesh) stays a door or window: OverallHeight/OverallWidth unset,
+ * its own PredefinedType when it had one, and an undefined partitioning or
+ * operation type.
+ */
+const meshOpening =
+  (entity: 'IFCDOOR' | 'IFCWINDOW'): ElementClass['tail'] =>
+  (tag, node) => {
+    const [, predefined] = withPredefined(entity)(tag, node)
+    return [tag, null, null, predefined ?? null, enumValue('NOTDEFINED'), null]
+  }
+
 /** IFC classes an imported mesh may keep on export; others become proxies. */
 const IMPORTED_CLASSES: Record<string, ElementClass> = {
   IFCBEAM: { entity: 'IFCBEAM', tail: withPredefined('IFCBEAM') },
@@ -250,12 +263,17 @@ const IMPORTED_CLASSES: Record<string, ElementClass> = {
   IFCPLATE: { entity: 'IFCPLATE', tail: withPredefined('IFCPLATE') },
   IFCMEMBER: { entity: 'IFCMEMBER', tail: withPredefined('IFCMEMBER') },
   IFCFOOTING: { entity: 'IFCFOOTING', tail: withPredefined('IFCFOOTING') },
+  IFCSTAIR: { entity: 'IFCSTAIR', tail: withPredefined('IFCSTAIR') },
   IFCSTAIRFLIGHT: STAIR_FLIGHT,
   IFCFURNISHINGELEMENT: FURNISHING,
   IFCBUILDINGELEMENTPROXY: PROXY,
   IFCWALL: { entity: 'IFCWALL', tail: withPredefined('IFCWALL') },
   IFCWALLSTANDARDCASE: { entity: 'IFCWALL', tail: withPredefined('IFCWALL') },
   IFCSLAB: { entity: 'IFCSLAB', tail: withPredefined('IFCSLAB') },
+  IFCDOOR: { entity: 'IFCDOOR', tail: meshOpening('IFCDOOR') },
+  IFCDOORSTANDARDCASE: { entity: 'IFCDOOR', tail: meshOpening('IFCDOOR') },
+  IFCWINDOW: { entity: 'IFCWINDOW', tail: meshOpening('IFCWINDOW') },
+  IFCWINDOWSTANDARDCASE: { entity: 'IFCWINDOW', tail: meshOpening('IFCWINDOW') },
 }
 
 function meshClassFor(node: AnyNode): ElementClass {

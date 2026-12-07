@@ -9,7 +9,7 @@ msgstr ""
 
 #: apps/editor/components/app-home-link.tsx
 msgid "app.appShell.pascalHome"
-msgstr "Pascal home"
+msgstr "Terrum Design home"
 
 #: apps/editor/components/build-tab.tsx
 msgid "app.buildTab.addGate"
@@ -896,11 +896,11 @@ msgstr "Resume following"
 
 #: packages/viewer/src/ui/components/follow-pascal-toggle.tsx
 msgid "editor.actionMenu.followPascalToggle.off"
-msgstr "Follow Pascal: Off"
+msgstr "Follow Terrum Design: Off"
 
 #: packages/viewer/src/ui/components/follow-pascal-toggle.tsx
 msgid "editor.actionMenu.followPascalToggle.on"
-msgstr "Follow Pascal: On"
+msgstr "Follow Terrum Design: On"
 
 #: packages/editor/src/components/ui/action-menu/furnish-tools.tsx
 msgid "editor.actionMenu.furnishTools.appliance"

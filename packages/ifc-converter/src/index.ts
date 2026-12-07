@@ -645,6 +645,89 @@ function rectangleCorners(body: ExtrusionData): number[][] {
   })
 }
 
+const MAX_WALL_PROFILE_THICKNESS_M = 2.0
+const MIN_STRAIGHT_WALL_FILL_RATIO = 0.65
+
+/**
+ * Derive centerline endpoints and thickness for a wall whose `SweptArea` is an
+ * `IfcArbitraryClosedProfileDef` (baked world/local XY polygon without an `Axis`
+ * polyline). Uses the polygon's longest edge as its longitudinal axis so N-S
+ * and angled walls don't swap length and thickness, and returns `null` for
+ * multi-wing loops (e.g. U-shaped parapets) so they fall back to exact meshes.
+ */
+function extractWallProfileSegment(
+  profilePoints: number[][],
+  unitFactor: number,
+): { start: number[]; end: number[]; thickness: number } | null {
+  const pts: [number, number][] = []
+  for (const pt of profilePoints) {
+    const x = pt[0] ?? 0
+    const y = pt[1] ?? 0
+    const prev = pts.at(-1)
+    if (!prev || Math.hypot(x - prev[0], y - prev[1]) > 1e-6) {
+      pts.push([x, y])
+    }
+  }
+  if (pts.length > 1) {
+    const first = pts[0]!
+    const last = pts.at(-1)!
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-6) pts.pop()
+  }
+  if (pts.length < 3) return null
+
+  let longestLenSq = 0
+  let ux = 1
+  let uy = 0
+  let signedArea2 = 0
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!
+    const b = pts[(i + 1) % pts.length]!
+    signedArea2 += a[0] * b[1] - b[0] * a[1]
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const lenSq = dx * dx + dy * dy
+    if (lenSq > longestLenSq) {
+      longestLenSq = lenSq
+      const len = Math.sqrt(lenSq)
+      ux = dx / len
+      uy = dy / len
+    }
+  }
+  if (longestLenSq <= 1e-12) return null
+
+  const vx = -uy
+  const vy = ux
+  let minU = Number.POSITIVE_INFINITY
+  let maxU = Number.NEGATIVE_INFINITY
+  let minV = Number.POSITIVE_INFINITY
+  let maxV = Number.NEGATIVE_INFINITY
+  for (const [x, y] of pts) {
+    const u = x * ux + y * uy
+    const v = x * vx + y * vy
+    if (u < minU) minU = u
+    if (u > maxU) maxU = u
+    if (v < minV) minV = v
+    if (v > maxV) maxV = v
+  }
+
+  const spanU = maxU - minU
+  const spanV = maxV - minV
+  if (spanU <= 1e-6 || spanV <= 1e-6) return null
+
+  const thickness = spanV * unitFactor
+  if (thickness > MAX_WALL_PROFILE_THICKNESS_M) return null
+
+  const area = Math.abs(signedArea2) * 0.5
+  if (area / (spanU * spanV) < MIN_STRAIGHT_WALL_FILL_RATIO) return null
+
+  const centerV = (minV + maxV) * 0.5
+  return {
+    start: [ux * minU - uy * centerV, uy * minU + ux * centerV, 0],
+    end: [ux * maxU - uy * centerV, uy * maxU + ux * centerV, 0],
+    thickness,
+  }
+}
+
 // Mesh extents of an element measured in the WALL'S OWN frame: along the
 // wall axis (length), horizontally perpendicular to it (thickness), and
 // vertical (height). Used to recover height/thickness for plain IFCWALL
@@ -1712,9 +1795,15 @@ export async function convertIfcToPascalWithReport(
         }
 
         const dimForThickness = opts.swapProfileDimensions ? body.xDim : body.yDim
+        const profileSegment =
+          !dimForThickness && body.profilePoints && body.profilePoints.length >= 3
+            ? extractWallProfileSegment(body.profilePoints, unitFactor)
+            : null
         if (dimForThickness) {
           thickness = dimForThickness * unitFactor
-        } else if (body.profilePoints && body.profilePoints.length >= 3) {
+        } else if (profileSegment) {
+          thickness = profileSegment.thickness
+        } else if (axisPts && body.profilePoints && body.profilePoints.length >= 3) {
           const ys = body.profilePoints.map((p) => p[1])
           thickness = (Math.max(...ys) - Math.min(...ys)) * unitFactor
         }
@@ -1729,18 +1818,9 @@ export async function convertIfcToPascalWithReport(
           let localStart: number[] | null = null
           let localEnd: number[] | null = null
 
-          const outline =
-            body.profilePoints && body.profilePoints.length >= 3
-              ? outlineCentreline(body.profilePoints)
-              : null
-          if (outline) {
-            // An outline drawn straight in plan coordinates says nothing about
-            // which way the wall runs: its length is the long side of the
-            // outline, whatever direction that is, and its thickness the short.
-            localStart = [outline.start[0], outline.start[1], 0]
-            localEnd = [outline.end[0], outline.end[1], 0]
-            if (!dimForThickness) thickness = outline.thickness * unitFactor
-            bentOutline = outline.fill < MIN_STRAIGHT_WALL_FILL
+          if (profileSegment) {
+            localStart = profileSegment.start
+            localEnd = profileSegment.end
           } else if (body.xDim) {
             // Rectangle profiles carry their outline in XDim/YDim plus their
             // own Position. The wall's axis is the profile's own x: from the
@@ -2787,8 +2867,6 @@ export async function convertIfcToPascalWithReport(
   addFallbackType(WebIFC.IFCFOOTING, 'IFCFOOTING')
   addFallbackType(WebIFC.IFCGEOGRAPHICELEMENT, 'IFCGEOGRAPHICELEMENT')
   addFallbackType(WebIFC.IFCSTAIRFLIGHT, 'IFCSTAIRFLIGHT')
-  // A whole staircase drawn as one element (its steps as items of a single
-  // body, as IfcOpenShell scripts write them) has no flights to fall back on.
   addFallbackType(WebIFC.IFCSTAIR, 'IFCSTAIR')
   addFallbackType(WebIFC.IFCSPACE, 'IFCSPACE')
   addFallbackType(WebIFC.IFCWALL, 'IFCWALL')
@@ -2810,13 +2888,13 @@ export async function convertIfcToPascalWithReport(
     for (let i = 0; i < elements.size(); i++) {
       const expressId = elements.get(i)
       if (expressIdToNodeId.has(expressId)) continue
-      // A staircase whose flights or landings already came through is drawn by
-      // them; its own body, when it has one, would draw the stair twice.
+      const aggregatedChildren = childrenMap.get(expressId)
       if (
-        ifcTypeName === 'IFCSTAIR' &&
-        [...(childrenMap.get(expressId) ?? [])].some((part) => expressIdToNodeId.has(part))
-      )
+        aggregatedChildren &&
+        Array.from(aggregatedChildren).some((childId) => expressIdToNodeId.has(childId))
+      ) {
         continue
+      }
       const element = ifcApi.GetLine(modelID, expressId)
       const parentNodeId = resolveElementParent(expressId)
       const primitives = importedMeshPrimitivesFor(expressId)

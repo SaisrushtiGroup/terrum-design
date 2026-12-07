@@ -78,7 +78,7 @@ export function ModePill({ freeClick = false }: { freeClick?: boolean }) {
               id: 'editor.pointAsk.modePill.clickOrDragToComment',
               message: 'Click anywhere or drag an area to comment',
             })
-          : 'Point at anything to ask Pascal'}
+          : 'Point at anything to ask Terrum Design'}
       </b>{' '}
       · Esc to leave
     </div>

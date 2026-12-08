@@ -24,12 +24,13 @@ import { runSettlingDocument } from '../store/document-settling'
 import { pauseSceneHistory, resumeSceneHistory, type SceneSnapshot } from '../store/history-control'
 import { withoutLivePreviews } from '../store/live-previews'
 import { createSceneEnvironment, type SceneEnvironment } from '../store/scene-environment'
-import useScene, {
+import {
   createSceneStore,
   runAsSettledSceneStep,
   type SceneStore,
   sceneDocumentOf,
-} from '../store/use-scene'
+} from '../store/scene-store'
+import useScene from '../store/use-scene'
 import { reconcileDocument } from '../systems/document-reconcile'
 import { type Dependency, levelOf } from './dependencies'
 import { diffSceneDocuments, sameValue } from './patch'

@@ -13,7 +13,7 @@ export {
   type SceneOperationPatch,
   type SceneStore,
   sceneDocumentOf,
-} from '../store/use-scene'
+} from '../store/scene-store'
 export { reconcileDocument } from '../systems/document-reconcile'
 export * from './apply'
 export * from './dependencies'

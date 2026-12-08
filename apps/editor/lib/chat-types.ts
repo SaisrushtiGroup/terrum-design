@@ -9,7 +9,7 @@ export type ChatEffort = (typeof CHAT_EFFORTS)[number]
 
 export const DEFAULT_CHAT_MODE: ChatMode = 'Architect'
 export const DEFAULT_CHAT_EFFORT: ChatEffort = 'Medium'
-export const DEFAULT_CHAT_MODEL = 'gpt-6.2-astra'
+export const DEFAULT_CHAT_MODEL = 'gpt-6-luna'
 export const DEFAULT_THREAD_TITLE = 'New chat'
 
 export const EFFORT_CONFIG: Record<
@@ -21,18 +21,20 @@ export const EFFORT_CONFIG: Record<
   High: { reasoningEffort: 'high', maxSteps: 35 },
 }
 
-export const chatMessageMetadataSchema = z.object({
-  mode: z.enum(CHAT_MODES).optional(),
-  effort: z.enum(CHAT_EFFORTS).optional(),
-  model: z.string().optional(),
-  startedAt: z.number().optional(),
-  durationMs: z.number().optional(),
-  totalTokens: z.number().optional(),
-  finishReason: z.string().optional(),
-  status: z.enum(['streaming', 'complete', 'stopped', 'error']).optional(),
-})
+export const chatMessageMetadataSchema = z
+  .object({
+    mode: z.enum(CHAT_MODES).optional(),
+    effort: z.enum(CHAT_EFFORTS).optional(),
+    model: z.string().optional(),
+    startedAt: z.number().optional(),
+    durationMs: z.number().optional(),
+    totalTokens: z.number().optional(),
+    finishReason: z.string().optional(),
+    status: z.enum(['streaming', 'complete', 'stopped', 'error']).optional(),
+  })
+  .optional()
 
-export type ChatMessageMetadata = z.infer<typeof chatMessageMetadataSchema>
+export type ChatMessageMetadata = NonNullable<z.infer<typeof chatMessageMetadataSchema>>
 
 export type PascalChatUIMessage = UIMessage<ChatMessageMetadata>
 

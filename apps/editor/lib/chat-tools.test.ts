@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { BuildingNode, LevelNode, SiteNode } from '@pascal-app/core/schema'
 import { createSceneOperations } from '@pascal-app/mcp/operations'
 import { SqliteSceneStore } from '@pascal-app/mcp/storage'
+import { validateUIMessages } from 'ai'
 import { groupToolActivityItems, isToolFailure } from '../components/chat/chat-activity'
 import {
   ChatAttachmentError,
@@ -13,7 +14,7 @@ import {
   validateAttachmentParts,
 } from './chat-service'
 import { createChatToolSession, getChatToolCatalog } from './chat-tools'
-import type { PascalChatUIMessage } from './chat-types'
+import { chatMessageMetadataSchema, type PascalChatUIMessage } from './chat-types'
 
 const tempDirs: string[] = []
 
@@ -277,5 +278,25 @@ describe('chat activity grouping and failure detection', () => {
       isToolFailure({ state: 'output-available', output: { ok: false, refusal: { code: 'x' } } }),
     ).toBe(true)
     expect(isToolFailure({ state: 'output-available', output: { ok: true } })).toBe(false)
+  })
+
+  test('accepts user messages with undefined metadata alongside assistant metadata', async () => {
+    const validated = await validateUIMessages({
+      messages: [
+        {
+          id: '1w6ZhHQCiRge6CVO',
+          role: 'user',
+          parts: [{ type: 'text', text: 'hi' }],
+        },
+        {
+          id: 'a1',
+          role: 'assistant',
+          metadata: { mode: 'Architect', effort: 'Medium', status: 'complete' },
+          parts: [{ type: 'text', text: 'Hello!' }],
+        },
+      ],
+      metadataSchema: chatMessageMetadataSchema,
+    })
+    expect(validated).toHaveLength(2)
   })
 })

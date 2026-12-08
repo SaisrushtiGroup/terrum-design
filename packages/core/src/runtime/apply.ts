@@ -6,7 +6,7 @@ import {
   type SceneCollectionPatch,
   type SceneNodeStructuralPatch,
   type SceneOperationPatch,
-} from '../store/use-scene'
+} from '../store/scene-store'
 import { type Dependency, levelOf, queryIds } from './dependencies'
 import { childIdsOf, fieldChanges, sameValue } from './patch'
 

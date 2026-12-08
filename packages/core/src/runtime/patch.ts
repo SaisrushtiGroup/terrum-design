@@ -7,7 +7,7 @@ import {
   type SceneNodePatch,
   type SceneNodeStructuralPatch,
   type SceneOperationPatch,
-} from '../store/use-scene'
+} from '../store/scene-store'
 
 /** Structural equality of document values; a key holding `undefined` counts as absent. */
 export function sameValue(left: unknown, right: unknown): boolean {

@@ -31,8 +31,8 @@ import { getHistoryDirtyNodeIds } from './history-invalidation'
 import { documentForEnvironment } from './scene-document-owner'
 import type { SceneEnvironment } from './scene-environment'
 import { invalidatePendingHydration, isHydrationNormalization } from './scene-hydration'
+import type { SceneState } from './scene-store'
 import { patchIsEmpty, snapshotPatch } from './snapshot-patch'
-import type { SceneState } from './use-scene'
 
 export type TemporalSceneState = {
   pastStates: SceneSnapshot[]

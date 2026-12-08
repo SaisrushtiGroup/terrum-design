@@ -14,6 +14,7 @@ import {
   type ChatEffort,
   type ChatMode,
   type ChatThreadMeta,
+  type ChatToolMetadata,
   DEFAULT_CHAT_EFFORT,
   DEFAULT_CHAT_MODE,
   type PascalChatUIMessage,
@@ -22,6 +23,7 @@ import {
 interface ChatWorkspaceContextValue {
   sceneId: string
   threads: ChatThreadMeta[]
+  toolCatalog: Record<string, ChatToolMetadata>
   activeThreadId: string | null
   activeThread: ChatThreadMeta | null
   activeMessages: PascalChatUIMessage[]
@@ -58,6 +60,7 @@ export function ChatWorkspaceProvider({
   children: ReactNode
 }) {
   const [threads, setThreads] = useState<ChatThreadMeta[]>([])
+  const [toolCatalog, setToolCatalog] = useState<Record<string, ChatToolMetadata>>({})
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [messagesByThread, setMessagesByThread] = useState<Record<string, PascalChatUIMessage[]>>(
     {},
@@ -103,9 +106,15 @@ export function ChatWorkspaceProvider({
       try {
         const res = await fetch(`/api/scenes/${encodeURIComponent(sceneId)}/chats`)
         if (!res.ok || cancelled) return
-        const data = (await res.json()) as { chats: ChatThreadMeta[] }
+        const data = (await res.json()) as {
+          chats: ChatThreadMeta[]
+          toolCatalog?: Record<string, ChatToolMetadata>
+        }
         if (cancelled) return
         setThreads(data.chats)
+        if (data.toolCatalog) {
+          setToolCatalog(data.toolCatalog)
+        }
         const first = data.chats[0]
         if (first) {
           setActiveThreadId(first.id)
@@ -244,6 +253,7 @@ export function ChatWorkspaceProvider({
     () => ({
       sceneId,
       threads,
+      toolCatalog,
       activeThreadId,
       activeThread,
       activeMessages,
@@ -260,6 +270,7 @@ export function ChatWorkspaceProvider({
     [
       sceneId,
       threads,
+      toolCatalog,
       activeThreadId,
       activeThread,
       activeMessages,

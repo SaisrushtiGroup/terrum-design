@@ -151,6 +151,10 @@ msgstr "Trace a line alongside an existing lineset (F)."
 msgid "app.buildTab.verticalSlats"
 msgstr "Vertical slats"
 
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.activityTitle"
+msgstr "Activity"
+
 #: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.attachFloorPlan"
 msgstr "Attach floor plan files"
@@ -207,9 +211,13 @@ msgstr "Describe a change or attach a floor plan image, PDF, IFC, DXF, or SVG."
 msgid "app.chat.emptyTitle"
 msgstr "Start designing with Pascal"
 
-#: apps/editor/components/chat/chat-panel.tsx
+#: apps/editor/components/chat/chat-activity.tsx
 msgid "app.chat.failedStepsCount"
 msgstr "· {count} failed"
+
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.groupFailedCount"
+msgstr "{count} failed"
 
 #: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.inspectAttachedFloorPlan"
@@ -219,9 +227,9 @@ msgstr "Inspect the attached floor plan."
 msgid "app.chat.modeAndEffort"
 msgstr "Mode and effort"
 
-#: apps/editor/components/chat/chat-panel.tsx
-msgid "app.chat.ranToolsSummary"
-msgstr "Ran {count} tool calls: {tools}"
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.multiStepsLabel"
+msgstr "{count} steps"
 
 #: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.renameThread"
@@ -236,10 +244,6 @@ msgid "app.chat.runDetails"
 msgstr "Run details"
 
 #: apps/editor/components/chat/chat-panel.tsx
-msgid "app.chat.runningToolSummary"
-msgstr "Running {tool} ({count} steps)…"
-
-#: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.sceneToolsLabel"
 msgstr "Scene tools enabled"
 
@@ -250,6 +254,14 @@ msgstr "Pascal scene tools active"
 #: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.sendMessage"
 msgstr "Send message"
+
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.singleStepLabel"
+msgstr "1 step"
+
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.stepFailedBadge"
+msgstr "Failed"
 
 #: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.stopped"
@@ -267,13 +279,13 @@ msgstr "Chat title"
 msgid "app.chat.tokensCount"
 msgstr "{count} tok"
 
-#: apps/editor/components/chat/chat-panel.tsx
-msgid "app.chat.toolFailed"
-msgstr "Failed {tool}"
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.toolInputLabel"
+msgstr "Parameters"
 
-#: apps/editor/components/chat/chat-panel.tsx
-msgid "app.chat.toolRunning"
-msgstr "Running {tool}…"
+#: apps/editor/components/chat/chat-activity.tsx
+msgid "app.chat.toolOutputLabel"
+msgstr "Result"
 
 #: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.workedMinutes"

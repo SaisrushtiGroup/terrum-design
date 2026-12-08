@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { BuildingNode, LevelNode, SiteNode } from '@pascal-app/core/schema'
 import { createSceneOperations } from '@pascal-app/mcp/operations'
 import { SqliteSceneStore } from '@pascal-app/mcp/storage'
+import { groupToolActivityItems, isToolFailure } from '../components/chat/chat-activity'
 import {
   ChatAttachmentError,
   mergeIncomingChatMessage,
   prepareMessagesForModel,
   validateAttachmentParts,
 } from './chat-service'
-import { createChatToolSession } from './chat-tools'
+import { createChatToolSession, getChatToolCatalog } from './chat-tools'
 import type { PascalChatUIMessage } from './chat-types'
 
 const tempDirs: string[] = []
@@ -215,5 +216,66 @@ describe('mergeIncomingChatMessage', () => {
       'regenerate-message',
     )
     expect(merged).toEqual([editedUser1])
+  })
+})
+
+describe('chat activity grouping and failure detection', () => {
+  test('derives tool catalog dynamically from AGENT_TOOL_CONTRACTS and session tools', () => {
+    const catalog = getChatToolCatalog()
+    expect(catalog.add_wall?.readOnly).toBe(false)
+    expect(catalog.list_levels?.readOnly).toBe(true)
+    expect(catalog.get_scene?.readOnly).toBe(true)
+    expect(catalog.apply_patch?.readOnly).toBe(false)
+    expect(catalog.delete_scene).toBeUndefined()
+  })
+
+  test('groups any consecutive calls of the same tool dynamically while keeping interleaved steps separate', () => {
+    const parts = [
+      { type: 'tool-get_node', toolCallId: '1', state: 'output-available', input: {}, output: {} },
+      {
+        type: 'tool-custom_plugin_tool',
+        toolCallId: '2',
+        state: 'output-available',
+        input: {},
+        output: {},
+      },
+      {
+        type: 'tool-custom_plugin_tool',
+        toolCallId: '3',
+        state: 'output-available',
+        input: {},
+        output: {},
+      },
+      {
+        type: 'tool-custom_plugin_tool',
+        toolCallId: '4',
+        state: 'output-available',
+        input: {},
+        output: {},
+      },
+      {
+        type: 'tool-find_by_type',
+        toolCallId: '5',
+        state: 'output-available',
+        input: {},
+        output: {},
+      },
+    ] as never[]
+
+    const rows = groupToolActivityItems(parts)
+    expect(rows.map((r) => [r.toolName, r.parts.length])).toEqual([
+      ['get_node', 1],
+      ['custom_plugin_tool', 3],
+      ['find_by_type', 1],
+    ])
+  })
+
+  test('detects output-error, refusal, error, and ok:false tool outputs as failures', () => {
+    expect(isToolFailure({ state: 'output-error', errorText: 'boom' })).toBe(true)
+    expect(isToolFailure({ state: 'output-available', output: { error: 'bad wall' } })).toBe(true)
+    expect(
+      isToolFailure({ state: 'output-available', output: { ok: false, refusal: { code: 'x' } } }),
+    ).toBe(true)
+    expect(isToolFailure({ state: 'output-available', output: { ok: true } })).toBe(false)
   })
 })

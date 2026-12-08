@@ -15,6 +15,7 @@ import {
   type ChatEffort,
   type ChatMessageMetadata,
   type ChatMode,
+  type ChatToolMetadata,
   chatMessageMetadataSchema,
   DEFAULT_CHAT_EFFORT,
   DEFAULT_CHAT_MODE,
@@ -167,20 +168,31 @@ export function buildChatInstructions(opts: {
   sceneName: string
   mode: ChatMode
   activeLevelId?: string | null
+  toolCatalog?: Record<string, ChatToolMetadata>
 }): string {
+  const entries = Object.entries(opts.toolCatalog ?? {})
+  const readTools = entries
+    .filter(([, meta]) => meta.readOnly)
+    .map(([name]) => name)
+    .join(', ')
+  const editTools = entries
+    .filter(([, meta]) => !meta.readOnly)
+    .map(([name]) => name)
+    .join(', ')
+
   return [
     `You are Pascal (${opts.mode} mode), an architectural AI assistant editing a live 3D building scene.`,
     `Active project: "${opts.sceneName}" (sceneId: ${opts.sceneId}).`,
     opts.activeLevelId ? `Current active floor levelId: ${opts.activeLevelId}.` : '',
     '',
-    'Rules:',
-    '- Always inspect the current scene (`list_levels`, `get_level_summary`, `get_walls`, `get_zones`, `get_site`, or `get_scene`) before proposing or making structural edits.',
+    'Guidelines:',
+    '- Inspect the current scene before making edits using the available read/query tools rather than assuming layout state.',
+    '- Decide tool steps dynamically from the user request, attachments, and tool outputs/refusals; adapt if a tool reports missing prerequisites.',
     '- Coordinates are meters: X/Z are horizontal floor-plan axes and Y is vertical.',
-    '- Prefer semantic tools (`create_room`, `add_wall`, `add_door`, `add_window`, `create_stair`, `place_items`, `furnish_room`, `paint`, `create_roof`, `run_batch`) over raw `apply_patch`.',
-    '- Before placing catalog items with `place_items`, `furnish_room`, or `place_in_room`, call `search_assets` and `design_brief` when required by tool refusals.',
-    '- When the user attaches floor plan files (images, PDFs, SVG, IFC, DXF, JSON), examine room layouts, wall coordinates/dimensions, doors, windows, stairs, and levels from the attachment before building or verifying changes.',
-    '- Never fabricate scene facts, node IDs, dimensions, or tool outputs. If a tool returns a refusal or error, report it clearly and explain what is needed next.',
-    '- After making building edits, run `verify_scene` to confirm there are no structural or placement issues.',
+    '- When the user attaches floor plan files (images, PDFs, SVG, IFC, DXF, JSON), inspect room layouts, dimensions, openings, stairs, and levels before building or updating.',
+    '- Never fabricate scene facts, node IDs, dimensions, or tool outputs. If a tool returns an error or refusal, follow its guidance or explain what is missing.',
+    readTools ? `- Available read/inspection tools: ${readTools}.` : '',
+    editTools ? `- Available editing tools: ${editTools}.` : '',
   ]
     .filter(Boolean)
     .join('\n')
@@ -272,6 +284,7 @@ export async function runChatTurn(opts: {
         sceneName: toolSession.sceneName,
         mode,
         activeLevelId: opts.activeLevelId,
+        toolCatalog: toolSession.toolCatalog,
       }),
       messages: modelMessages,
       tools: toolSession.tools,

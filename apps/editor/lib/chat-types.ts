@@ -71,6 +71,11 @@ export function parsePresetId(presetId: string): { mode: ChatMode; effort: ChatE
     : { mode: DEFAULT_CHAT_MODE, effort: DEFAULT_CHAT_EFFORT }
 }
 
+export interface ChatToolMetadata {
+  title: string
+  readOnly: boolean
+}
+
 export function deriveThreadTitleFromMessage(message: UIMessage): string {
   const text = message.parts
     .filter((part): part is Extract<typeof part, { type: 'text' }> => part.type === 'text')

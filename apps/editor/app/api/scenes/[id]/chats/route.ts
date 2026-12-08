@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { getChatStore } from '@/lib/chat-store'
+import { getChatToolCatalog } from '@/lib/chat-tools'
 import { CHAT_EFFORTS, CHAT_MODES } from '@/lib/chat-types'
 import { guardSceneApiRequest, sceneApiJson, sceneApiPreflight } from '@/lib/scene-api-security'
 import { getSceneOperations } from '@/lib/scene-store-server'
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const chats = await getChatStore().listThreads(id)
-  return sceneApiJson(request, { chats })
+  return sceneApiJson(request, { chats, toolCatalog: getChatToolCatalog() })
 }
 
 export async function POST(request: NextRequest, { params }: RouteParams) {

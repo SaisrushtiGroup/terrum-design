@@ -69,19 +69,52 @@ import { NodeIdSchema, PatchSchema } from '@pascal-app/mcp/tools/schemas'
 import { agentRuntime, briefInForce, toPatches } from '@pascal-app/mcp/tools/shared-tools'
 import { type ToolSet, tool } from 'ai'
 import { z } from 'zod'
+import type { ChatToolMetadata } from './chat-types'
 
-const EXCLUDED_CONTRACT_NAMES = new Set([
+const SERVER_ONLY_UNAVAILABLE_TOOLS = new Set([
   'view_scene',
   'add_object',
   'author_scene',
   'set_finish_script',
   'get_source',
+])
+
+const EXCLUDED_CONTRACT_NAMES = new Set([
+  ...SERVER_ONLY_UNAVAILABLE_TOOLS,
   addDoorTool.name,
   addWindowTool.name,
   clearSceneTool.name,
   listCollectionsTool.name,
   editCollectionTool.name,
 ])
+
+const CHAT_EXTRA_TOOL_METADATA: Record<string, ChatToolMetadata> = {
+  get_scene: { title: 'Get scene', readOnly: true },
+  apply_patch: { title: 'Apply scene patch', readOnly: false },
+  measure: { title: 'Measure distance', readOnly: true },
+  undo: { title: 'Undo step', readOnly: false },
+  redo: { title: 'Redo step', readOnly: false },
+}
+
+function inferReadOnlyTool(contract: AgentToolContract): boolean {
+  if (contract.annotations?.readOnlyHint !== undefined) {
+    return contract.annotations.readOnlyHint
+  }
+  return /^(get|list|view|read|search|find|verify|validate|measure)(_|$)/i.test(contract.name)
+}
+
+export function getChatToolCatalog(): Record<string, ChatToolMetadata> {
+  const catalog: Record<string, ChatToolMetadata> = {}
+  for (const contract of AGENT_TOOL_CONTRACTS) {
+    const entry: AgentToolContract = contract
+    if (SERVER_ONLY_UNAVAILABLE_TOOLS.has(entry.name)) continue
+    catalog[entry.name] = {
+      title: entry.title,
+      readOnly: inferReadOnlyTool(entry),
+    }
+  }
+  return { ...catalog, ...CHAT_EXTRA_TOOL_METADATA }
+}
 
 const defaultAssetViews = createAssetViewLoader(createFetchAssetViewIO())
 
@@ -344,6 +377,7 @@ export interface ChatToolSession {
   sceneId: string
   sceneName: string
   tools: ToolSet
+  toolCatalog: Record<string, ChatToolMetadata>
   dispose: () => void
 }
 
@@ -614,6 +648,7 @@ export async function createChatToolSession(opts: {
     sceneId: stored.id,
     sceneName: stored.name,
     tools,
+    toolCatalog: getChatToolCatalog(),
     dispose: () => detached.dispose(),
   }
 }

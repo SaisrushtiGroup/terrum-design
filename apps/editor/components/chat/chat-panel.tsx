@@ -3,15 +3,13 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { usePascalI18n } from '@pascal-app/core'
 import { useViewer } from '@pascal-app/viewer'
-import { DefaultChatTransport, getToolName, isToolUIPart } from 'ai'
+import { DefaultChatTransport, isToolUIPart } from 'ai'
 import {
   AlertCircle,
   ArrowUp,
   Check,
   ChevronDown,
-  ChevronRight,
   Copy,
-  ListFilter,
   MessageSquare,
   Paperclip,
   Pencil,
@@ -55,13 +53,13 @@ import {
   PromptInputTools,
   usePromptInputAttachments,
 } from '@/components/ai-elements/prompt-input'
-import { Task, TaskContent, TaskItem, TaskTrigger } from '@/components/ai-elements/task'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   type ChatEffort,
   type ChatMode,
   type ChatThreadMeta,
+  type ChatToolMetadata,
   DEFAULT_CHAT_EFFORT,
   DEFAULT_CHAT_MODE,
   DEFAULT_THREAD_TITLE,
@@ -71,6 +69,7 @@ import {
   presetIdFor,
 } from '@/lib/chat-types'
 import { cn } from '@/lib/utils'
+import { ChatActivityGroup, type ChatToolPart } from './chat-activity'
 import { useChatWorkspace } from './chat-context'
 
 const FLOOR_PLAN_FILE_ACCEPT = 'image/*,application/pdf,.ifc,.dxf,.svg,.json,.txt,.md,.csv'
@@ -216,14 +215,32 @@ function ComposerSubmitButton({
   )
 }
 
-function isToolFailure(part: unknown): boolean {
-  if (!part || typeof part !== 'object') return false
-  const record = part as { state?: string; output?: unknown }
-  if (record.state === 'output-error') return true
-  if (record.output && typeof record.output === 'object' && 'error' in record.output) {
-    return Boolean((record.output as { error?: unknown }).error)
+type AssistantSegment =
+  | { id: string; kind: 'tools'; parts: ChatToolPart[] }
+  | { id: string; kind: 'text'; text: string }
+
+function buildAssistantSegments(parts: PascalChatUIMessage['parts']): AssistantSegment[] {
+  const segments: AssistantSegment[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (!part) continue
+    if (isToolUIPart(part)) {
+      const last = segments.at(-1)
+      if (last?.kind === 'tools') {
+        last.parts.push(part as ChatToolPart)
+      } else {
+        segments.push({ id: `tools-${i}`, kind: 'tools', parts: [part as ChatToolPart] })
+      }
+    } else if (part.type === 'text' && part.text.trim().length > 0) {
+      const last = segments.at(-1)
+      if (last?.kind === 'text') {
+        last.text = `${last.text}\n\n${part.text}`
+      } else {
+        segments.push({ id: `text-${i}`, kind: 'text', text: part.text })
+      }
+    }
   }
-  return false
+  return segments
 }
 
 function ChatHeader({
@@ -422,58 +439,34 @@ function ChatComposer({
 
 function AssistantMessageBlock({
   message,
+  toolCatalog,
   isLastAssistant,
   isStreaming,
   onRegenerate,
 }: {
   message: PascalChatUIMessage
+  toolCatalog?: Record<string, ChatToolMetadata>
   isLastAssistant: boolean
   isStreaming: boolean
   onRegenerate: () => void
 }) {
   const i18n = usePascalI18n()
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [stepsOpen, setStepsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const meta = message.metadata
   const mode = meta?.mode ?? DEFAULT_CHAT_MODE
   const effort = meta?.effort
 
-  const toolParts = message.parts.filter(isToolUIPart)
   const reasoningParts = message.parts.filter(
     (part): part is Extract<typeof part, { type: 'reasoning' }> => part.type === 'reasoning',
   )
   const textParts = message.parts.filter(
     (part): part is Extract<typeof part, { type: 'text' }> => part.type === 'text',
   )
+  const segments = useMemo(() => buildAssistantSegments(message.parts), [message.parts])
 
   const fullText = textParts.map((part) => part.text).join('\n\n')
-  const failedCount = toolParts.filter(isToolFailure).length
-  const runningTool = toolParts.find(
-    (part) => part.state === 'input-streaming' || part.state === 'input-available',
-  )
-  const toolPreviewNames = toolParts
-    .slice(0, 3)
-    .map((part) => getToolName(part).replaceAll('_', ' '))
-    .join(', ')
-  const summaryTitle = runningTool
-    ? i18n._({
-        id: 'app.chat.runningToolSummary',
-        message: 'Running {tool} ({count} steps)…',
-        values: {
-          tool: getToolName(runningTool).replaceAll('_', ' '),
-          count: toolParts.length,
-        },
-      })
-    : i18n._({
-        id: 'app.chat.ranToolsSummary',
-        message: 'Ran {count} tool calls: {tools}',
-        values: {
-          count: toolParts.length,
-          tools: `${toolPreviewNames}${toolParts.length > 3 ? '…' : ''}`,
-        },
-      })
 
   const durationSeconds =
     typeof meta?.durationMs === 'number' && Number.isFinite(meta.durationMs) && meta.durationMs > 0
@@ -556,79 +549,25 @@ function AssistantMessageBlock({
         </CollapsibleContent>
       </Collapsible>
 
-      {toolParts.length > 0 && (
-        <Task
-          className="rounded-xl border border-white/[0.08] bg-white/[0.025]"
-          onOpenChange={setStepsOpen}
-          open={stepsOpen}
-        >
-          <TaskTrigger title={summaryTitle}>
-            <button
-              className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.02]"
-              type="button"
-            >
-              <ListFilter className="size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1 text-[12.5px] text-muted-foreground leading-snug">
-                <span>{summaryTitle}</span>
-                {failedCount > 0 && (
-                  <span className="ml-1.5 font-medium text-amber-400">
-                    {i18n._({
-                      id: 'app.chat.failedStepsCount',
-                      message: '· {count} failed',
-                      values: { count: failedCount },
-                    })}
-                  </span>
-                )}
-              </div>
-              <ChevronRight
-                className={cn(
-                  'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
-                  stepsOpen && 'rotate-90',
-                )}
-              />
-            </button>
-          </TaskTrigger>
-          <TaskContent className="px-3.5 pb-3">
-            <div className="mt-0 space-y-1.5 border-white/[0.08] border-l pl-3">
-              {toolParts.map((part, idx) => {
-                const readable = getToolName(part).replaceAll('_', ' ')
-                const failed = isToolFailure(part)
-                const label =
-                  part.state === 'input-streaming' || part.state === 'input-available'
-                    ? i18n._({
-                        id: 'app.chat.toolRunning',
-                        message: 'Running {tool}…',
-                        values: { tool: readable },
-                      })
-                    : part.state === 'output-error'
-                      ? i18n._({
-                          id: 'app.chat.toolFailed',
-                          message: 'Failed {tool}',
-                          values: { tool: readable },
-                        })
-                      : readable
-                return (
-                  <TaskItem
-                    className={cn('text-xs', failed ? 'text-amber-400' : 'text-muted-foreground')}
-                    key={`${part.toolCallId}-${idx}`}
-                  >
-                    {label}
-                  </TaskItem>
-                )
-              })}
-            </div>
-          </TaskContent>
-        </Task>
-      )}
-
-      {fullText && (
-        <Message className="max-w-full" from="assistant">
-          <MessageContent className="w-full text-[13.5px] text-foreground leading-relaxed">
-            <MessageResponse isAnimating={isStreaming && isLastAssistant}>
-              {fullText}
-            </MessageResponse>
-          </MessageContent>
-        </Message>
+      {segments.map((segment, idx) =>
+        segment.kind === 'tools' ? (
+          <ChatActivityGroup
+            defaultOpen={isLastAssistant || isStreaming}
+            key={segment.id}
+            parts={segment.parts}
+            toolCatalog={toolCatalog}
+          />
+        ) : (
+          <Message className="max-w-full" from="assistant" key={segment.id}>
+            <MessageContent className="w-full text-[13.5px] text-foreground leading-relaxed">
+              <MessageResponse
+                isAnimating={isStreaming && isLastAssistant && idx === segments.length - 1}
+              >
+                {segment.text}
+              </MessageResponse>
+            </MessageContent>
+          </Message>
+        ),
       )}
 
       {durationSeconds !== null && !isStopped && (
@@ -740,6 +679,7 @@ function formatChatErrorMessage(error: Error): string {
 function ActiveChatThreadView({
   thread,
   chat,
+  toolCatalog,
   initialMessages,
   preset,
   onPresetChange,
@@ -747,6 +687,7 @@ function ActiveChatThreadView({
 }: {
   thread: ChatThreadMeta
   chat: Chat<PascalChatUIMessage>
+  toolCatalog?: Record<string, ChatToolMetadata>
   initialMessages: PascalChatUIMessage[]
   preset: { mode: ChatMode; effort: ChatEffort }
   onPresetChange: (mode: ChatMode, effort: ChatEffort) => void
@@ -823,6 +764,7 @@ function ActiveChatThreadView({
                   key={message.id}
                   message={message}
                   onRegenerate={() => void regenerate()}
+                  toolCatalog={toolCatalog}
                 />
               ),
             )
@@ -927,6 +869,7 @@ export function ChatPanel() {
   const i18n = usePascalI18n()
   const {
     sceneId,
+    toolCatalog,
     activeThread,
     activeMessages,
     isLoadingThreads,
@@ -1049,6 +992,7 @@ export function ChatPanel() {
           onRenameThread={renameThread}
           preset={activeEntry.preset}
           thread={activeThread}
+          toolCatalog={toolCatalog}
         />
       ) : (
         <DraftChatThreadView onStartThread={handleStartThread} startError={startError} />

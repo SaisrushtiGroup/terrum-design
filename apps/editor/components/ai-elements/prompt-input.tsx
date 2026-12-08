@@ -521,6 +521,9 @@ export const PromptInput = ({
         .filter(Boolean)
 
       return patterns.some((pattern) => {
+        if (pattern.startsWith('.')) {
+          return f.name.toLowerCase().endsWith(pattern.toLowerCase())
+        }
         if (pattern.endsWith('/*')) {
           // e.g: image/* -> image/
           const prefix = pattern.slice(0, -1)
@@ -848,11 +851,13 @@ export const PromptInput = ({
     <>
       <input
         accept={accept}
+        // i18n-ignore: generated AI Elements fallback
         aria-label="Upload files"
         className="hidden"
         multiple={multiple}
         onChange={handleChange}
         ref={inputRef}
+        // i18n-ignore: generated AI Elements fallback
         title="Upload files"
         type="file"
       />
@@ -1148,6 +1153,7 @@ export const PromptInputSubmit = ({
 
   return (
     <InputGroupButton
+      // i18n-ignore: generated AI Elements fallback
       aria-label={isGenerating ? 'Stop' : 'Submit'}
       className={cn(className)}
       onClick={handleClick}

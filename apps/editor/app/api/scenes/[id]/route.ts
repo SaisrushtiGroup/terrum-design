@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { getChatStore } from '@/lib/chat-store'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
 import { apiGraphSchema } from '@/lib/graph-schema'
 import {
@@ -148,6 +149,9 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     }
     await deleteSceneThumbnail(id).catch(() => {})
     await deleteSceneShare(id).catch(() => {})
+    await getChatStore()
+      .deleteThreadsForScene(id)
+      .catch(() => {})
     return withSceneApiHeaders(request, new NextResponse(null, { status: 204 }))
   } catch (error) {
     return handleStoreError(request, error, { includeCurrentVersionFor: id })

@@ -373,6 +373,269 @@ msgstr "既存の冷媒配管に沿って配管 (F)。"
 msgid "app.buildTab.verticalSlats"
 msgstr "縦板"
 
+# English: "Attach floor plan files"
+# Source-Hash: cad19dbc808f2d05
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.attachFloorPlan"
+msgstr "平面図ファイルを添付"
+
+# English: "Attach floor plan (image, PDF, IFC, DXF, SVG)"
+# Source-Hash: 61f9d43f0feb8a24
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.attachFloorPlanTooltip"
+msgstr "平面図を添付（画像、PDF、IFC、DXF、SVG）"
+
+# English: "Describe a change, or attach a floor plan"
+# Source-Hash: 6c75bbf41eafc9e6
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.composerPlaceholder"
+msgstr "変更内容を入力、または平面図を添付"
+
+# English: "Context usage"
+# Source-Hash: c31c053460a5db6a
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.contextUsage"
+msgstr "コンテキスト使用量"
+
+# English: "Context usage: {percent}%"
+# Source-Hash: ad94ab4f72963553
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.contextUsagePercent"
+msgstr "コンテキスト使用量: {percent}%"
+
+# English: "Copied"
+# Source-Hash: 07e04484867c17d3
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.copied"
+msgstr "コピーしました"
+
+# English: "Copy response"
+# Source-Hash: 091976f939b49312
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.copyResponse"
+msgstr "応答をコピー"
+
+# English: "Unable to start chat. Save the project first and try again."
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.createThreadFailed"
+msgstr "チャットを開始できません。先にプロジェクトを保存してから再試行してください。"
+
+# English: "Effort"
+# Source-Hash: 1ab7cdec9be5ab45
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailEffort"
+msgstr "思考レベル"
+
+# English: "Mode"
+# Source-Hash: b47ccf6a86662344
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailMode"
+msgstr "モード"
+
+# English: "Model"
+# Source-Hash: 9c16c09f0c180580
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailModel"
+msgstr "モデル"
+
+# English: "Reasoning"
+# Source-Hash: 5df80278849ecbdb
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailReasoning"
+msgstr "推論"
+
+# English: "Describe a change or attach a floor plan image, PDF, IFC, DXF, or SVG."
+# Source-Hash: f9e30fb80e3b373c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.emptyDescription"
+msgstr "変更内容を入力するか、平面図の画像、PDF、IFC、DXF、SVGを添付してください。"
+
+# English: "Start designing with Pascal"
+# Source-Hash: cfd394ad2cb92fa3
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.emptyTitle"
+msgstr "Pascalで設計を始める"
+
+# English: "· {count} failed"
+# Source-Hash: 7050d7c67542f96d
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.failedStepsCount"
+msgstr "· {count} 件失敗"
+
+# English: "Inspect the attached floor plan."
+# Source-Hash: e9b45a93f99314c8
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.inspectAttachedFloorPlan"
+msgstr "添付された平面図を確認してください。"
+
+# English: "Mode and effort"
+# Source-Hash: 7e1724b9238a7978
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.modeAndEffort"
+msgstr "モードと思考レベル"
+
+# English: "Ran {count} tool calls: {tools}"
+# Source-Hash: 6b07833ada70f9a0
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.ranToolsSummary"
+msgstr "{count} 回のツール呼び出しを実行: {tools}"
+
+# English: "Rename chat"
+# Source-Hash: e706626cd4d54da8
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.renameThread"
+msgstr "チャット名を変更"
+
+# English: "Retry"
+# Source-Hash: 1cc2e703cf2437dc
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.retry"
+msgstr "再試行"
+
+# English: "Run details"
+# Source-Hash: e4d1b6548792ea22
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.runDetails"
+msgstr "実行の詳細"
+
+# English: "Running {tool} ({count} steps)…"
+# Source-Hash: db62f04a93ee4b87
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.runningToolSummary"
+msgstr "{tool} を実行中（{count} ステップ）…"
+
+# English: "Scene tools enabled"
+# Source-Hash: 2b97abc0221d393b
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sceneToolsLabel"
+msgstr "シーンツール有効"
+
+# English: "Pascal scene tools active"
+# Source-Hash: 514aa85846f4a837
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sceneToolsTooltip"
+msgstr "Pascal シーンツールが有効です"
+
+# English: "Send message"
+# Source-Hash: 30764db693607278
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sendMessage"
+msgstr "メッセージを送信"
+
+# English: "Stopped"
+# Source-Hash: f4a4aa0438cc1150
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.stopped"
+msgstr "停止しました"
+
+# English: "Stop response"
+# Source-Hash: bcc3bb0b4ccecc6b
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.stopResponse"
+msgstr "応答を停止"
+
+# English: "Chat title"
+# Source-Hash: 3d7df2388789ae50
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.threadTitle"
+msgstr "チャットタイトル"
+
+# English: "{count} tok"
+# Source-Hash: a0131189d8b94104
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.tokensCount"
+msgstr "{count} tok"
+
+# English: "Failed {tool}"
+# Source-Hash: dd027754a65d443c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.toolFailed"
+msgstr "{tool} に失敗"
+
+# English: "Running {tool}…"
+# Source-Hash: aeaed3962ec59c31
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.toolRunning"
+msgstr "{tool} を実行中…"
+
+# English: "Worked for {minutes}m {seconds}s"
+# Source-Hash: 63b8077d9cc2071a
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.workedMinutes"
+msgstr "{minutes}分 {seconds}秒 処理"
+
+# English: "Worked for {seconds}s"
+# Source-Hash: c194585d2158f6d6
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.workedSeconds"
+msgstr "{seconds}秒 処理"
+
 # Source-Hash: 2ee62be78ba76f53
 # Review: required
 # AI-Provider: claude-code
@@ -1194,6 +1457,30 @@ msgstr "別のセッションが先に保存しました。更新しますか？
 msgid "app.sceneLoader.build"
 msgstr "建築"
 
+# English: "Chat"
+# Source-Hash: 0adf70d5dd00616b
+# Review: required
+#: apps/editor/components/scene-loader.tsx
+#, fuzzy
+msgid "app.sceneLoader.chat"
+msgstr "チャット"
+
+# English: "Delete chat"
+# Source-Hash: e8b80f07a658c661
+# Review: required
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.deleteChat"
+msgstr "チャットを削除"
+
+# English: "Delete {title}"
+# Source-Hash: b661146812808ab5
+# Review: required
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.deleteChatNamed"
+msgstr "{title} を削除"
+
 # Source-Hash: a2bd204e93e90598
 # Review: required
 # AI-Provider: claude-code
@@ -1213,6 +1500,15 @@ msgstr "閉じる"
 #, fuzzy
 msgid "app.sceneLoader.items"
 msgstr "アイテム"
+
+# English: "New chat"
+# Source-Hash: 4e4336da3509be7c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.newChat"
+msgstr "新しいチャット"
 
 # Source-Hash: cf2e870fce0f2f51
 # Review: required

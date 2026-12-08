@@ -1,0 +1,219 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { BuildingNode, LevelNode, SiteNode } from '@pascal-app/core/schema'
+import { createSceneOperations } from '@pascal-app/mcp/operations'
+import { SqliteSceneStore } from '@pascal-app/mcp/storage'
+import {
+  ChatAttachmentError,
+  mergeIncomingChatMessage,
+  prepareMessagesForModel,
+  validateAttachmentParts,
+} from './chat-service'
+import { createChatToolSession } from './chat-tools'
+import type { PascalChatUIMessage } from './chat-types'
+
+const tempDirs: string[] = []
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function makeSceneStore() {
+  const dir = mkdtempSync(join(tmpdir(), 'pascal-chat-tools-'))
+  tempDirs.push(dir)
+  return new SqliteSceneStore({ databasePath: join(dir, 'pascal.db') })
+}
+
+describe('createChatToolSession', () => {
+  test('executes core scene tools on a detached bridge and publishes live scene events', async () => {
+    const store = makeSceneStore()
+    const operations = createSceneOperations({ store })
+
+    const level = LevelNode.parse({
+      id: 'level_ground',
+      parentId: 'building_main',
+      level: 0,
+      height: 2.8,
+    })
+    const building = BuildingNode.parse({ id: 'building_main', children: [level.id] })
+    const site = SiteNode.parse({ id: 'site_main', children: [building.id] })
+
+    const saved = await operations.saveScene({
+      id: 'scene-tools-1',
+      name: 'Test House',
+      graph: {
+        nodes: {
+          [site.id]: site,
+          [building.id]: building,
+          [level.id]: level,
+        },
+        rootNodeIds: [site.id],
+      } as never,
+    })
+
+    const session = await createChatToolSession({
+      sceneId: saved.id,
+      activeLevelId: level.id,
+      store,
+      operations,
+    })
+    expect(session).not.toBeNull()
+    if (!session) return
+
+    try {
+      expect(session.tools.list_levels).toBeDefined()
+      expect(session.tools.add_wall).toBeDefined()
+      expect(session.tools.add_door).toBeDefined()
+      expect(session.tools.add_window).toBeDefined()
+      expect(session.tools.verify_scene).toBeDefined()
+      expect(session.tools.get_scene).toBeDefined()
+      expect(session.tools.apply_patch).toBeDefined()
+      expect(session.tools.delete_scene).toBeUndefined()
+
+      const levelsResult = (await session.tools.list_levels!.execute!(
+        {},
+        { toolCallId: 'tc-1', messages: [] },
+      )) as { levelCount: number }
+      expect(levelsResult.levelCount).toBe(1)
+
+      const wallResult = (await session.tools.add_wall!.execute!(
+        { levelId: level.id, start: [0, 0], end: [6, 0] },
+        { toolCallId: 'tc-2', messages: [] },
+      )) as { wallId?: string; project?: string | null }
+      expect(wallResult.wallId).toBeDefined()
+
+      const doorResult = (await session.tools.add_door!.execute!(
+        { wallId: wallResult.wallId!, position: 0.25 },
+        { toolCallId: 'tc-3', messages: [] },
+      )) as { ok?: boolean; doorId?: string }
+      expect(doorResult.ok).toBe(true)
+      expect(doorResult.doorId).toBeDefined()
+
+      const windowResult = (await session.tools.add_window!.execute!(
+        { wallId: wallResult.wallId!, position: 0.75 },
+        { toolCallId: 'tc-4', messages: [] },
+      )) as { ok?: boolean; windowId?: string }
+      expect(windowResult.ok).toBe(true)
+      expect(windowResult.windowId).toBeDefined()
+
+      const reloaded = await operations.loadStoredScene(saved.id)
+      expect(reloaded?.version).toBeGreaterThan(saved.version)
+
+      const events = await operations.listSceneEvents(saved.id, { afterEventId: 0 })
+      expect(events.length).toBeGreaterThanOrEqual(3)
+      expect(events.at(-1)?.kind).toBe('add_window')
+    } finally {
+      session.dispose()
+    }
+  })
+})
+
+describe('floor plan attachment normalization', () => {
+  test('keeps raster images and PDFs as FileUIParts and decodes SVG/IFC text files', () => {
+    const svgBase64 = Buffer.from('<svg><rect width="10" height="10"/></svg>', 'utf8').toString(
+      'base64',
+    )
+    const messages: PascalChatUIMessage[] = [
+      {
+        id: 'u1',
+        role: 'user',
+        parts: [
+          { type: 'text', text: 'Build from this plan' },
+          {
+            type: 'file',
+            filename: 'plan.png',
+            mediaType: 'image/png',
+            url: 'data:image/png;base64,AAAA',
+          },
+          {
+            type: 'file',
+            filename: 'plan.pdf',
+            mediaType: 'application/pdf',
+            url: 'data:application/pdf;base64,JVBERi0=',
+          },
+          {
+            type: 'file',
+            filename: 'plan.svg',
+            mediaType: 'image/svg+xml',
+            url: `data:image/svg+xml;base64,${svgBase64}`,
+          },
+        ],
+      },
+    ]
+
+    validateAttachmentParts(messages)
+    const prepared = prepareMessagesForModel(messages)
+    const parts = prepared[0]?.parts ?? []
+
+    expect(parts).toHaveLength(4)
+    expect(parts[1]).toMatchObject({ type: 'file', mediaType: 'image/png' })
+    expect(parts[2]).toMatchObject({ type: 'file', mediaType: 'application/pdf' })
+    expect(parts[3]).toMatchObject({ type: 'text' })
+    expect((parts[3] as { text: string }).text).toContain('plan.svg')
+    expect((parts[3] as { text: string }).text).toContain('<svg>')
+  })
+
+  test('rejects non-data URLs in attachments', () => {
+    const messages: PascalChatUIMessage[] = [
+      {
+        id: 'u2',
+        role: 'user',
+        parts: [
+          {
+            type: 'file',
+            filename: 'evil.png',
+            mediaType: 'image/png',
+            url: 'https://example.com/evil.png',
+          },
+        ],
+      },
+    ]
+    expect(() => validateAttachmentParts(messages)).toThrow(ChatAttachmentError)
+  })
+})
+
+describe('mergeIncomingChatMessage', () => {
+  const user1: PascalChatUIMessage = {
+    id: 'u1',
+    role: 'user',
+    parts: [{ type: 'text', text: 'First question' }],
+  }
+  const assistant1: PascalChatUIMessage = {
+    id: 'a1',
+    role: 'assistant',
+    parts: [{ type: 'text', text: 'First answer' }],
+  }
+  const user2: PascalChatUIMessage = {
+    id: 'u2',
+    role: 'user',
+    parts: [{ type: 'text', text: 'Second question' }],
+  }
+  const assistant2: PascalChatUIMessage = {
+    id: 'a2',
+    role: 'assistant',
+    parts: [{ type: 'text', text: 'Second answer' }],
+  }
+
+  test('appends a new user message during normal submission', () => {
+    const merged = mergeIncomingChatMessage([user1, assistant1], user2, 'submit-message')
+    expect(merged.map((m) => m.id)).toEqual(['u1', 'a1', 'u2'])
+  })
+
+  test('truncates trailing messages when regenerating from an existing user message', () => {
+    const editedUser1: PascalChatUIMessage = {
+      ...user1,
+      parts: [{ type: 'text', text: 'Edited first question' }],
+    }
+    const merged = mergeIncomingChatMessage(
+      [user1, assistant1, user2, assistant2],
+      editedUser1,
+      'regenerate-message',
+    )
+    expect(merged).toEqual([editedUser1])
+  })
+})

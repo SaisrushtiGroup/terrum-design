@@ -13,10 +13,11 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+# English: "Terrum Design home"
 # Source-Hash: 8ffb1c5066e53a8d
-# Review: human
-# English: "Pascal home"
+# Review: required
 #: apps/editor/components/app-home-link.tsx
+#, fuzzy
 msgid "app.appShell.pascalHome"
 msgstr "Главная Pascal"
 
@@ -264,6 +265,269 @@ msgstr "Проведите линию рядом с существующей т�
 #: apps/editor/components/build-tab.tsx
 msgid "app.buildTab.verticalSlats"
 msgstr "Вертикальные рейки"
+
+# English: "Attach floor plan files"
+# Source-Hash: cad19dbc808f2d05
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.attachFloorPlan"
+msgstr "Прикрепить файлы плана этажа"
+
+# English: "Attach floor plan (image, PDF, IFC, DXF, SVG)"
+# Source-Hash: 61f9d43f0feb8a24
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.attachFloorPlanTooltip"
+msgstr "Прикрепить план этажа (изображение, PDF, IFC, DXF, SVG)"
+
+# English: "Describe a change, or attach a floor plan"
+# Source-Hash: 6c75bbf41eafc9e6
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.composerPlaceholder"
+msgstr "Опишите изменение или прикрепите план этажа"
+
+# English: "Context usage"
+# Source-Hash: c31c053460a5db6a
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.contextUsage"
+msgstr "Использование контекста"
+
+# English: "Context usage: {percent}%"
+# Source-Hash: ad94ab4f72963553
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.contextUsagePercent"
+msgstr "Использование контекста: {percent}%"
+
+# English: "Copied"
+# Source-Hash: 07e04484867c17d3
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.copied"
+msgstr "Скопировано"
+
+# English: "Copy response"
+# Source-Hash: 091976f939b49312
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.copyResponse"
+msgstr "Копировать ответ"
+
+# English: "Unable to start chat. Save the project first and try again."
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.createThreadFailed"
+msgstr "Не удалось создать чат. Сначала сохраните проект и повторите попытку."
+
+# English: "Effort"
+# Source-Hash: 1ab7cdec9be5ab45
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailEffort"
+msgstr "Глубина"
+
+# English: "Mode"
+# Source-Hash: b47ccf6a86662344
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailMode"
+msgstr "Режим"
+
+# English: "Model"
+# Source-Hash: 9c16c09f0c180580
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailModel"
+msgstr "Модель"
+
+# English: "Reasoning"
+# Source-Hash: 5df80278849ecbdb
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailReasoning"
+msgstr "Рассуждение"
+
+# English: "Describe a change or attach a floor plan image, PDF, IFC, DXF, or SVG."
+# Source-Hash: f9e30fb80e3b373c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.emptyDescription"
+msgstr "Опишите изменение или прикрепите изображение плана этажа, PDF, IFC, DXF или SVG."
+
+# English: "Start designing with Pascal"
+# Source-Hash: cfd394ad2cb92fa3
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.emptyTitle"
+msgstr "Начните проектировать в Pascal"
+
+# English: "· {count} failed"
+# Source-Hash: 7050d7c67542f96d
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.failedStepsCount"
+msgstr "· {count} с ошибкой"
+
+# English: "Inspect the attached floor plan."
+# Source-Hash: e9b45a93f99314c8
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.inspectAttachedFloorPlan"
+msgstr "Изучите прикреплённый план этажа."
+
+# English: "Mode and effort"
+# Source-Hash: 7e1724b9238a7978
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.modeAndEffort"
+msgstr "Режим и глубина"
+
+# English: "Ran {count} tool calls: {tools}"
+# Source-Hash: 6b07833ada70f9a0
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.ranToolsSummary"
+msgstr "Выполнено вызовов инструментов ({count}): {tools}"
+
+# English: "Rename chat"
+# Source-Hash: e706626cd4d54da8
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.renameThread"
+msgstr "Переименовать чат"
+
+# English: "Retry"
+# Source-Hash: 1cc2e703cf2437dc
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.retry"
+msgstr "Повторить"
+
+# English: "Run details"
+# Source-Hash: e4d1b6548792ea22
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.runDetails"
+msgstr "Детали выполнения"
+
+# English: "Running {tool} ({count} steps)…"
+# Source-Hash: db62f04a93ee4b87
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.runningToolSummary"
+msgstr "Выполняется {tool} (шагов: {count})…"
+
+# English: "Scene tools enabled"
+# Source-Hash: 2b97abc0221d393b
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sceneToolsLabel"
+msgstr "Инструменты сцены включены"
+
+# English: "Pascal scene tools active"
+# Source-Hash: 514aa85846f4a837
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sceneToolsTooltip"
+msgstr "Инструменты сцены Pascal активны"
+
+# English: "Send message"
+# Source-Hash: 30764db693607278
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sendMessage"
+msgstr "Отправить сообщение"
+
+# English: "Stopped"
+# Source-Hash: f4a4aa0438cc1150
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.stopped"
+msgstr "Остановлено"
+
+# English: "Stop response"
+# Source-Hash: bcc3bb0b4ccecc6b
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.stopResponse"
+msgstr "Остановить ответ"
+
+# English: "Chat title"
+# Source-Hash: 3d7df2388789ae50
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.threadTitle"
+msgstr "Название чата"
+
+# English: "{count} tok"
+# Source-Hash: a0131189d8b94104
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.tokensCount"
+msgstr "{count} ток."
+
+# English: "Failed {tool}"
+# Source-Hash: dd027754a65d443c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.toolFailed"
+msgstr "Ошибка в {tool}"
+
+# English: "Running {tool}…"
+# Source-Hash: aeaed3962ec59c31
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.toolRunning"
+msgstr "Выполняется {tool}…"
+
+# English: "Worked for {minutes}m {seconds}s"
+# Source-Hash: 63b8077d9cc2071a
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.workedMinutes"
+msgstr "Выполнялось {minutes}м {seconds}с"
+
+# English: "Worked for {seconds}s"
+# Source-Hash: c194585d2158f6d6
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.workedSeconds"
+msgstr "Выполнялось {seconds}с"
 
 # Source-Hash: 2ee62be78ba76f53
 # Review: human
@@ -860,6 +1124,30 @@ msgstr "Другой сеанс сохранил проект раньше — �
 msgid "app.sceneLoader.build"
 msgstr "Строительство"
 
+# English: "Chat"
+# Source-Hash: 0adf70d5dd00616b
+# Review: required
+#: apps/editor/components/scene-loader.tsx
+#, fuzzy
+msgid "app.sceneLoader.chat"
+msgstr "Чат"
+
+# English: "Delete chat"
+# Source-Hash: e8b80f07a658c661
+# Review: required
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.deleteChat"
+msgstr "Удалить чат"
+
+# English: "Delete {title}"
+# Source-Hash: b661146812808ab5
+# Review: required
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.deleteChatNamed"
+msgstr "Удалить {title}"
+
 # Source-Hash: a2bd204e93e90598
 # Review: human
 # English: "Dismiss"
@@ -873,6 +1161,15 @@ msgstr "Закрыть"
 #: apps/editor/components/scene-loader.tsx
 msgid "app.sceneLoader.items"
 msgstr "Предметы"
+
+# English: "New chat"
+# Source-Hash: 4e4336da3509be7c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.newChat"
+msgstr "Новый чат"
 
 # Source-Hash: cf2e870fce0f2f51
 # Review: human
@@ -1584,17 +1881,19 @@ msgstr "Выбрать"
 msgid "editor.actionMenu.followPascalPill.resumeFollowing"
 msgstr "Снова следовать"
 
+# English: "Follow Terrum Design: Off"
 # Source-Hash: 4f073f8051cca3ef
-# Review: human
-# English: "Follow Pascal: Off"
+# Review: required
 #: packages/viewer/src/ui/components/follow-pascal-toggle.tsx
+#, fuzzy
 msgid "editor.actionMenu.followPascalToggle.off"
 msgstr "Следовать за Pascal: выкл."
 
+# English: "Follow Terrum Design: On"
 # Source-Hash: 328ea04bb8cd12f4
-# Review: human
-# English: "Follow Pascal: On"
+# Review: required
 #: packages/viewer/src/ui/components/follow-pascal-toggle.tsx
+#, fuzzy
 msgid "editor.actionMenu.followPascalToggle.on"
 msgstr "Следовать за Pascal: вкл."
 

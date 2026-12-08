@@ -73,6 +73,7 @@ export const ChainOfThoughtHeader = memo(
           {...props}
         >
           <BrainIcon className="size-4" />
+          {/* i18n-ignore: generated AI Elements fallback */}
           <span className="flex-1 text-left">{children ?? 'Chain of Thought'}</span>
           <ChevronDownIcon
             className={cn('size-4 transition-transform', isOpen ? 'rotate-180' : 'rotate-0')}

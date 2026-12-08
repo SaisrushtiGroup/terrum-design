@@ -217,6 +217,7 @@ export const MessageBranchPrevious = ({ children, ...props }: MessageBranchPrevi
 
   return (
     <Button
+      // i18n-ignore: generated AI Elements fallback
       aria-label="Previous branch"
       disabled={totalBranches <= 1}
       onClick={goToPrevious}
@@ -237,6 +238,7 @@ export const MessageBranchNext = ({ children, ...props }: MessageBranchNextProps
 
   return (
     <Button
+      // i18n-ignore: generated AI Elements fallback
       aria-label="Next branch"
       disabled={totalBranches <= 1}
       onClick={goToNext}
@@ -260,6 +262,7 @@ export const MessageBranchPage = ({ className, ...props }: MessageBranchPageProp
       className={cn('border-none bg-transparent text-muted-foreground shadow-none', className)}
       {...props}
     >
+      {/* i18n-ignore: generated AI Elements pagination separator */}
       {currentBranch + 1} of {totalBranches}
     </ButtonGroupText>
   )

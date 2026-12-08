@@ -373,6 +373,269 @@ msgstr "Trazar una línea junto a una línea frigorífica existente (F)."
 msgid "app.buildTab.verticalSlats"
 msgstr "Lamas verticales"
 
+# English: "Attach floor plan files"
+# Source-Hash: cad19dbc808f2d05
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.attachFloorPlan"
+msgstr "Adjuntar archivos de plano de planta"
+
+# English: "Attach floor plan (image, PDF, IFC, DXF, SVG)"
+# Source-Hash: 61f9d43f0feb8a24
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.attachFloorPlanTooltip"
+msgstr "Adjuntar plano de planta (imagen, PDF, IFC, DXF, SVG)"
+
+# English: "Describe a change, or attach a floor plan"
+# Source-Hash: 6c75bbf41eafc9e6
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.composerPlaceholder"
+msgstr "Describe un cambio o adjunta un plano de planta"
+
+# English: "Context usage"
+# Source-Hash: c31c053460a5db6a
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.contextUsage"
+msgstr "Uso del contexto"
+
+# English: "Context usage: {percent}%"
+# Source-Hash: ad94ab4f72963553
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.contextUsagePercent"
+msgstr "Uso del contexto: {percent}%"
+
+# English: "Copied"
+# Source-Hash: 07e04484867c17d3
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.copied"
+msgstr "Copiado"
+
+# English: "Copy response"
+# Source-Hash: 091976f939b49312
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.copyResponse"
+msgstr "Copiar respuesta"
+
+# English: "Unable to start chat. Save the project first and try again."
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.createThreadFailed"
+msgstr "No se pudo iniciar el chat. Guarda primero el proyecto e inténtalo de nuevo."
+
+# English: "Effort"
+# Source-Hash: 1ab7cdec9be5ab45
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailEffort"
+msgstr "Esfuerzo"
+
+# English: "Mode"
+# Source-Hash: b47ccf6a86662344
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailMode"
+msgstr "Modo"
+
+# English: "Model"
+# Source-Hash: 9c16c09f0c180580
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailModel"
+msgstr "Modelo"
+
+# English: "Reasoning"
+# Source-Hash: 5df80278849ecbdb
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.detailReasoning"
+msgstr "Razonamiento"
+
+# English: "Describe a change or attach a floor plan image, PDF, IFC, DXF, or SVG."
+# Source-Hash: f9e30fb80e3b373c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.emptyDescription"
+msgstr "Describe un cambio o adjunta una imagen de plano de planta, PDF, IFC, DXF o SVG."
+
+# English: "Start designing with Pascal"
+# Source-Hash: cfd394ad2cb92fa3
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.emptyTitle"
+msgstr "Empieza a diseñar con Pascal"
+
+# English: "· {count} failed"
+# Source-Hash: 7050d7c67542f96d
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.failedStepsCount"
+msgstr "· {count} fallido(s)"
+
+# English: "Inspect the attached floor plan."
+# Source-Hash: e9b45a93f99314c8
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.inspectAttachedFloorPlan"
+msgstr "Inspeccionar el plano de planta adjunto."
+
+# English: "Mode and effort"
+# Source-Hash: 7e1724b9238a7978
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.modeAndEffort"
+msgstr "Modo y esfuerzo"
+
+# English: "Ran {count} tool calls: {tools}"
+# Source-Hash: 6b07833ada70f9a0
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.ranToolsSummary"
+msgstr "Se ejecutaron {count} llamadas de herramientas: {tools}"
+
+# English: "Rename chat"
+# Source-Hash: e706626cd4d54da8
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.renameThread"
+msgstr "Renombrar chat"
+
+# English: "Retry"
+# Source-Hash: 1cc2e703cf2437dc
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.retry"
+msgstr "Reintentar"
+
+# English: "Run details"
+# Source-Hash: e4d1b6548792ea22
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.runDetails"
+msgstr "Detalles de ejecución"
+
+# English: "Running {tool} ({count} steps)…"
+# Source-Hash: db62f04a93ee4b87
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.runningToolSummary"
+msgstr "Ejecutando {tool} ({count} pasos)…"
+
+# English: "Scene tools enabled"
+# Source-Hash: 2b97abc0221d393b
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sceneToolsLabel"
+msgstr "Herramientas de escena habilitadas"
+
+# English: "Pascal scene tools active"
+# Source-Hash: 514aa85846f4a837
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sceneToolsTooltip"
+msgstr "Herramientas de escena de Pascal activas"
+
+# English: "Send message"
+# Source-Hash: 30764db693607278
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.sendMessage"
+msgstr "Enviar mensaje"
+
+# English: "Stopped"
+# Source-Hash: f4a4aa0438cc1150
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.stopped"
+msgstr "Detenido"
+
+# English: "Stop response"
+# Source-Hash: bcc3bb0b4ccecc6b
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.stopResponse"
+msgstr "Detener respuesta"
+
+# English: "Chat title"
+# Source-Hash: 3d7df2388789ae50
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.threadTitle"
+msgstr "Título del chat"
+
+# English: "{count} tok"
+# Source-Hash: a0131189d8b94104
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.tokensCount"
+msgstr "{count} tok"
+
+# English: "Failed {tool}"
+# Source-Hash: dd027754a65d443c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.toolFailed"
+msgstr "Error en {tool}"
+
+# English: "Running {tool}…"
+# Source-Hash: aeaed3962ec59c31
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.toolRunning"
+msgstr "Ejecutando {tool}…"
+
+# English: "Worked for {minutes}m {seconds}s"
+# Source-Hash: 63b8077d9cc2071a
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.workedMinutes"
+msgstr "Trabajó durante {minutes}m {seconds}s"
+
+# English: "Worked for {seconds}s"
+# Source-Hash: c194585d2158f6d6
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.workedSeconds"
+msgstr "Trabajó durante {seconds}s"
+
 # Source-Hash: 2ee62be78ba76f53
 # Review: required
 # AI-Provider: claude-code
@@ -1194,6 +1457,30 @@ msgstr "Otra sesión guardó primero: ¿actualizar?"
 msgid "app.sceneLoader.build"
 msgstr "Construir"
 
+# English: "Chat"
+# Source-Hash: 0adf70d5dd00616b
+# Review: required
+#: apps/editor/components/scene-loader.tsx
+#, fuzzy
+msgid "app.sceneLoader.chat"
+msgstr "Chat"
+
+# English: "Delete chat"
+# Source-Hash: e8b80f07a658c661
+# Review: required
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.deleteChat"
+msgstr "Eliminar chat"
+
+# English: "Delete {title}"
+# Source-Hash: b661146812808ab5
+# Review: required
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.deleteChatNamed"
+msgstr "Eliminar {title}"
+
 # Source-Hash: a2bd204e93e90598
 # Review: required
 # AI-Provider: claude-code
@@ -1213,6 +1500,15 @@ msgstr "Cerrar"
 #, fuzzy
 msgid "app.sceneLoader.items"
 msgstr "Elementos"
+
+# English: "New chat"
+# Source-Hash: 4e4336da3509be7c
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+#, fuzzy
+msgid "app.sceneLoader.newChat"
+msgstr "Nuevo chat"
 
 # Source-Hash: cf2e870fce0f2f51
 # Review: required

@@ -12,9 +12,17 @@ _Avoid_: Chat drawer, chat modal
 A named conversation listed under Chat in the side menu and opened in the Chat Column.
 _Avoid_: Session, room, channel
 
+**Chat Message**:
+A single user or assistant turn stored in a Chat Thread, holding text, file attachments, reasoning, and tool-call parts.
+_Avoid_: Turn payload, prompt record
+
 **Agent Run**:
 A single assistant execution inside a Chat Thread, carrying its Mode, Effort, step summary, duration or stopped status, and credit usage.
 _Avoid_: Job, completion, inference
+
+**Detached Scene**:
+An isolated per-request copy of a scene graph where agent tools compute and reconcile edits before publishing a snapshot to the live store.
+_Avoid_: Draft clone, temp graph
 
 **Mode**:
 The agent persona or workflow selected in the composer and shown on each Agent Run (for example, `Architect`).

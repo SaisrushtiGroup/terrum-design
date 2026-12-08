@@ -151,6 +151,138 @@ msgstr "Trace a line alongside an existing lineset (F)."
 msgid "app.buildTab.verticalSlats"
 msgstr "Vertical slats"
 
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.attachFloorPlan"
+msgstr "Attach floor plan files"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.attachFloorPlanTooltip"
+msgstr "Attach floor plan (image, PDF, IFC, DXF, SVG)"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.composerPlaceholder"
+msgstr "Describe a change, or attach a floor plan"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.contextUsage"
+msgstr "Context usage"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.contextUsagePercent"
+msgstr "Context usage: {percent}%"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.copied"
+msgstr "Copied"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.copyResponse"
+msgstr "Copy response"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.createThreadFailed"
+msgstr "Unable to start chat. Save the project first and try again."
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.detailEffort"
+msgstr "Effort"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.detailMode"
+msgstr "Mode"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.detailModel"
+msgstr "Model"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.detailReasoning"
+msgstr "Reasoning"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.emptyDescription"
+msgstr "Describe a change or attach a floor plan image, PDF, IFC, DXF, or SVG."
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.emptyTitle"
+msgstr "Start designing with Pascal"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.failedStepsCount"
+msgstr "· {count} failed"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.inspectAttachedFloorPlan"
+msgstr "Inspect the attached floor plan."
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.modeAndEffort"
+msgstr "Mode and effort"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.ranToolsSummary"
+msgstr "Ran {count} tool calls: {tools}"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.renameThread"
+msgstr "Rename chat"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.retry"
+msgstr "Retry"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.runDetails"
+msgstr "Run details"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.runningToolSummary"
+msgstr "Running {tool} ({count} steps)…"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.sceneToolsLabel"
+msgstr "Scene tools enabled"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.sceneToolsTooltip"
+msgstr "Pascal scene tools active"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.sendMessage"
+msgstr "Send message"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.stopped"
+msgstr "Stopped"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.stopResponse"
+msgstr "Stop response"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.threadTitle"
+msgstr "Chat title"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.tokensCount"
+msgstr "{count} tok"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.toolFailed"
+msgstr "Failed {tool}"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.toolRunning"
+msgstr "Running {tool}…"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.workedMinutes"
+msgstr "Worked for {minutes}m {seconds}s"
+
+#: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.workedSeconds"
+msgstr "Worked for {seconds}s"
+
 #: apps/editor/components/editor-navbar.tsx
 msgid "app.editorNavbar.allProjects"
 msgstr "All projects"
@@ -480,12 +612,29 @@ msgid "app.sceneLoader.build"
 msgstr "Build"
 
 #: apps/editor/components/scene-loader.tsx
+msgid "app.sceneLoader.chat"
+msgstr "Chat"
+
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+msgid "app.sceneLoader.deleteChat"
+msgstr "Delete chat"
+
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+msgid "app.sceneLoader.deleteChatNamed"
+msgstr "Delete {title}"
+
+#: apps/editor/components/scene-loader.tsx
 msgid "app.sceneLoader.dismiss"
 msgstr "Dismiss"
 
 #: apps/editor/components/scene-loader.tsx
 msgid "app.sceneLoader.items"
 msgstr "Items"
+
+#: apps/editor/components/chat/chat-panel.tsx
+#: apps/editor/components/chat/chat-sidebar-menu.tsx
+msgid "app.sceneLoader.newChat"
+msgstr "New chat"
 
 #: apps/editor/components/scene-loader.tsx
 msgid "app.sceneLoader.paint"

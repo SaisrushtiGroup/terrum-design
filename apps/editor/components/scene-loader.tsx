@@ -13,10 +13,12 @@ import {
   type SnapshotCameraData,
 } from '@pascal-app/editor'
 import { PascalWebXRButton } from '@webxr/plugin/pascal-editor'
-import { Hammer, Layers, Package, Palette, Settings } from 'lucide-react'
+import { Hammer, Layers, MessageSquare, Package, Palette, Plus, Settings } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MOCK_CHAT_THREAD } from '@/components/chat/chat-mock-data'
+import { ChatPanel } from '@/components/chat/chat-panel'
 import { PoolSectionBanner } from '@/components/pool-section-banner'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
 import { useLocalArtifactStore } from '@/lib/local-artifact-store'
@@ -120,6 +122,37 @@ const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
         src="/icons/couch.webp"
         width={32}
       />
+    ),
+  },
+  {
+    id: 'chat',
+    label: /* i18n */ { id: 'app.sceneLoader.chat', message: 'Chat' },
+    component: ChatPanel,
+    mobileDefaultSnap: 0.7,
+    mobileIcon: <MessageSquare className="h-5 w-5" />,
+    icon: (
+      <svg aria-hidden className="size-4.5 text-[#a78bfa]" fill="currentColor" viewBox="0 0 24 24">
+        <path d="M4 5.5A3.5 3.5 0 0 1 7.5 2h9A3.5 3.5 0 0 1 20 5.5v7A3.5 3.5 0 0 1 16.5 16H9.41l-3.7 3.7A1 1 0 0 1 4 19V5.5Zm4.5 3.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Zm3.5 0a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Zm3.5 0a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z" />
+      </svg>
+    ),
+    menuActions: (
+      <button
+        aria-label="New chat"
+        className="flex h-7 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-hidden transition-colors duration-200 hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground/50 focus-visible:outline-solid focus-visible:-outline-offset-2"
+        title="New chat"
+        type="button"
+      >
+        <Plus className="size-3.5" />
+      </button>
+    ),
+    menuNested: (
+      <button
+        aria-current="page"
+        className="relative ml-[30px] flex h-8 shrink-0 items-center gap-1.5 rounded-xl pr-2 pl-3 text-left font-medium text-[13px] text-foreground outline-hidden transition-colors duration-200 before:absolute before:top-2 before:-left-[10px] before:h-4 before:w-px before:rounded-full before:bg-foreground before:content-[''] focus-visible:outline-2 focus-visible:outline-foreground/50 focus-visible:outline-solid focus-visible:-outline-offset-2"
+        type="button"
+      >
+        <span className="truncate">{MOCK_CHAT_THREAD.shortTitle}</span>
+      </button>
     ),
   },
   {
@@ -416,6 +449,7 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
       )}
       <KitchenCommands />
       <Editor
+        columnTabId="chat"
         disablePostFx={lightPreview}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"

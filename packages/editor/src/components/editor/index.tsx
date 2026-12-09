@@ -1436,6 +1436,14 @@ const ViewerCanvas = memo(function ViewerCanvas({
                   onDismiss={dismissCameraControlsHint}
                 />
               ) : null}
+              {!showLoader &&
+              show3d &&
+              !isPreviewMode &&
+              !isCaptureMode &&
+              !isVersionPreviewMode &&
+              !isFirstPersonMode ? (
+                <ViewerHoverLabel />
+              ) : null}
               <SelectionPersistenceManager enabled={hasLoadedInitialScene && !showLoader} />
               <Viewer
                 defaultRender={EDITOR_DEFAULT_RENDER}
@@ -1695,6 +1703,17 @@ function EditorContent({
     onSaveStatusChange,
     isVersionPreviewMode,
   })
+
+  const mergedSettingsPanelProps = useMemo<SettingsPanelProps>(
+    () => ({
+      ...settingsPanelProps,
+      onSceneReplaced: () => {
+        settingsPanelProps?.onSceneReplaced?.()
+        saveNow({ force: true })
+      },
+    }),
+    [settingsPanelProps, saveNow],
+  )
 
   const handleSaveShortcut = useCallback(() => {
     if (onSaveShortcut?.() === true) return
@@ -2069,7 +2088,7 @@ function EditorContent({
         return <SitePanel {...sitePanelProps} />
       }
       if (tabId === 'settings') {
-        return <SettingsPanel {...settingsPanelProps} />
+        return <SettingsPanel {...mergedSettingsPanelProps} />
       }
       // External tabs (AI chat, catalog, etc.)
       const tab = tabMap.get(tabId)
@@ -2251,7 +2270,7 @@ function EditorContent({
               appMenuButton={appMenuButton}
               commandPaletteEmptyAction={commandPaletteEmptyAction}
               extraPanels={extraSidebarPanels}
-              settingsPanelProps={settingsPanelProps}
+              settingsPanelProps={mergedSettingsPanelProps}
               sidebarTop={sidebarTop}
               sitePanelProps={sitePanelProps}
             />

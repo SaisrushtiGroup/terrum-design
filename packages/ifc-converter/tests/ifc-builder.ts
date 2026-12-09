@@ -130,6 +130,7 @@ export class IfcBuilder {
     high: number
     height?: number
     layerUsage?: boolean
+    name?: string
   }) {
     const dx = options.end[0] - options.start[0]
     const dy = options.end[1] - options.start[1]
@@ -157,7 +158,7 @@ export class IfcBuilder {
       options.height ?? 2.7,
     )
     const wall = this.add(
-      `IFCWALL(${this.guid()},$,'Wall',$,$,#${placement},#${this.shape(axis, body)},$,.STANDARD.)`,
+      `IFCWALL(${this.guid()},$,'${options.name ?? 'Wall'}',$,$,#${placement},#${this.shape(axis, body)},$,.STANDARD.)`,
     )
     this.contained.push(wall)
     if (options.layerUsage) {

@@ -3,7 +3,12 @@
 // Node registry bootstrap is loaded once at the root via
 // `<ClientBootstrap>` in `app/layout.tsx` — no per-page side-effect
 // import here.
-import { type MessageDescriptor, usePascalI18n } from '@pascal-app/core'
+import {
+  autoFurnishScene,
+  type MessageDescriptor,
+  splitCompoundZones,
+  usePascalI18n,
+} from '@pascal-app/core'
 import {
   applySceneGraphToEditor,
   Editor,
@@ -212,7 +217,65 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
 
   const lightPreview = isLightPreviewQuery(searchParams)
 
-  const handleLoad = useCallback(async () => initialScene, [initialScene])
+  // Split any compound open-plan zones (Kitchen / Living / Dining) and furnish
+  // any empty-item level that has architectural room zones so opening or
+  // refreshing always renders separately selectable rooms and furniture.
+  const { furnishedInitialScene, autoFurnishedCount } = useMemo(() => {
+    const nodes = initialScene?.nodes as Record<string, Record<string, unknown>> | undefined
+    if (!nodes) return { furnishedInitialScene: initialScene, autoFurnishedCount: 0 }
+    const hasEmptyFurnishableLevel = Object.values(nodes).some((lvl) => {
+      if (lvl?.type !== 'level') return false
+      const lvlId = String(lvl.id)
+      const hasZones = Object.values(nodes).some((n) => n?.type === 'zone' && n?.parentId === lvlId)
+      const hasItems = Object.values(nodes).some((n) => n?.type === 'item' && n?.parentId === lvlId)
+      return hasZones && !hasItems
+    })
+    const cloned = structuredClone(initialScene)
+    const clonedNodes = cloned.nodes as Record<string, Record<string, unknown>>
+    const splitRes = splitCompoundZones(clonedNodes)
+    const furnishRes = hasEmptyFurnishableLevel
+      ? autoFurnishScene(clonedNodes, { onlyIfEmpty: true })
+      : { placedCount: 0 }
+    if (splitRes.splitCount === 0 && furnishRes.placedCount === 0) {
+      return { furnishedInitialScene: initialScene, autoFurnishedCount: 0 }
+    }
+    return {
+      furnishedInitialScene: cloned,
+      autoFurnishedCount: splitRes.createdZones + furnishRes.placedCount,
+    }
+  }, [initialScene])
+
+  const handleLoad = useCallback(async () => furnishedInitialScene, [furnishedInitialScene])
+
+  const persistedAutoFurnishVersionRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (autoFurnishedCount <= 0) return
+    if (persistedAutoFurnishVersionRef.current === meta.version) return
+    persistedAutoFurnishVersionRef.current = meta.version
+    const graphJson = JSON.stringify(furnishedInitialScene)
+    const signature = sceneGraphSignature(furnishedInitialScene as PersistedSceneGraph)
+    pendingGraphSignaturesRef.current.add(signature)
+    fetch(`/api/scenes/${meta.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'If-Match': String(versionRef.current),
+      },
+      body: `{"name":${JSON.stringify(meta.name)},"graph":${graphJson}}`,
+    })
+      .then(async (response) => {
+        if (!response.ok) return
+        const next = (await response.json()) as SceneMeta
+        if (next.version >= versionRef.current) {
+          versionRef.current = next.version
+          serverNodeCountRef.current = next.nodeCount
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        pendingGraphSignaturesRef.current.delete(signature)
+      })
+  }, [autoFurnishedCount, furnishedInitialScene, meta.id, meta.name, meta.version])
 
   const handleRename = useCallback(
     async (name: string) => {

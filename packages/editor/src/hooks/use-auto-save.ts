@@ -115,6 +115,11 @@ interface UseAutoSaveOptions {
  *
  * ⚠️  Mount in exactly ONE component (the Editor).
  */
+export type SaveNowOptions = {
+  /** Skip the suspicious-drop wipe guard (for explicit user-confirmed Replace/Reset). */
+  force?: boolean
+}
+
 export function useAutoSave({
   guardAgainstSceneWipe = true,
   onSave,
@@ -125,7 +130,7 @@ export function useAutoSave({
 }: UseAutoSaveOptions): {
   beginSceneLoad: () => void
   completeSceneLoad: () => void
-  saveNow: () => void
+  saveNow: (options?: SaveNowOptions) => void
 } {
   const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const isSavingRef = useRef(false)
@@ -137,7 +142,8 @@ export function useAutoSave({
   // pre-hydration state, and flushing it wipes the scene server-side.
   const isLoadingSceneRef = useRef(true)
   const pendingSaveRef = useRef(false)
-  const executeSaveRef = useRef<(() => Promise<void>) | null>(null)
+  const forcePendingSaveRef = useRef(false)
+  const executeSaveRef = useRef<((options?: SaveNowOptions) => Promise<void>) | null>(null)
   const hasDirtyChangesRef = useRef(false)
   const loadEpochRef = useRef(0)
 
@@ -184,18 +190,22 @@ export function useAutoSave({
         storedNodeCount.trackLoadedGraph(useScene.document.nodeCount)
     })
 
-    async function executeSave() {
+    async function executeSave(options?: SaveNowOptions) {
       // A held scene preview is on screen, not in the document: wait for it to end.
       if (isScenePreviewing()) {
         pendingSaveRef.current = true
+        if (options?.force) forcePendingSaveRef.current = true
         return
       }
       if (isLoadingSceneRef.current || isVersionPreviewModeRef.current) {
         pendingSaveRef.current = true
+        if (options?.force) forcePendingSaveRef.current = true
         setSaveStatus('paused')
         return
       }
 
+      const force = Boolean(options?.force || forcePendingSaveRef.current)
+      forcePendingSaveRef.current = false
       const savingCommit = dirtyCommit
       const savingEpoch = loadEpochRef.current
       isSavingRef.current = true
@@ -222,6 +232,7 @@ export function useAutoSave({
         const currentNodeCount = serialized?.nodeCount ?? Object.keys(sceneGraph!.nodes).length
         const previousNodeCount = storedNodeCount.count
         if (
+          !force &&
           guardAgainstSceneWipeRef.current &&
           isSuspiciousNodeDrop(previousNodeCount, currentNodeCount)
         ) {
@@ -244,6 +255,7 @@ export function useAutoSave({
         if (loadEpochRef.current !== savingEpoch) return
         if (error instanceof StaleWorkerResultError) {
           pendingSaveRef.current = true
+          if (force) forcePendingSaveRef.current = true
           return
         }
         setSaveStatus('error')
@@ -252,10 +264,12 @@ export function useAutoSave({
 
         if (pendingSaveRef.current) {
           pendingSaveRef.current = false
+          const nextForce = forcePendingSaveRef.current
+          forcePendingSaveRef.current = false
           setSaveStatus('pending')
           saveTimeoutRef.current = setTimeout(() => {
             saveTimeoutRef.current = undefined
-            executeSave()
+            executeSave({ force: nextForce })
           }, AUTOSAVE_DEBOUNCE_MS)
         }
       }
@@ -432,7 +446,7 @@ export function useAutoSave({
   // Imperative flush for the save shortcut: drop the debounce and write now,
   // through the same `executeSave` so the wipe guard and status callbacks stay
   // in the loop. A write already in flight only arms the follow-up.
-  const saveNow = useCallback(() => {
+  const saveNow = useCallback((options?: SaveNowOptions) => {
     if (isLoadingSceneRef.current) return
     endScenePreview()
 
@@ -443,10 +457,11 @@ export function useAutoSave({
 
     if (isSavingRef.current) {
       pendingSaveRef.current = true
+      if (options?.force) forcePendingSaveRef.current = true
       return
     }
 
-    executeSaveRef.current?.()
+    executeSaveRef.current?.(options)
   }, [])
 
   const beginSceneLoad = useCallback(() => {

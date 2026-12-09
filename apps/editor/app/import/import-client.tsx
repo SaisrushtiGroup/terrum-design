@@ -1,6 +1,6 @@
 'use client'
 
-import { type ValidateBuildJsonResult, validateBuildJson } from '@pascal-app/core'
+import { autoFurnishScene, type ValidateBuildJsonResult, validateBuildJson } from '@pascal-app/core'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MAX_IMPORT_BYTES, parseImportSrc } from '@/lib/import-src'
@@ -105,12 +105,16 @@ export function ImportClient({ src, name }: { src: string | null; name: string |
     const review = phase.result
     setPhase({ kind: 'creating', result: review })
     try {
+      const importGraph = structuredClone(phase.result.parsed)
+      autoFurnishScene(importGraph.nodes as Record<string, Record<string, unknown>>, {
+        onlyIfEmpty: true,
+      })
       const response = await fetch('/api/scenes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: sceneName || 'Imported scene',
-          graph: phase.result.parsed,
+          graph: importGraph,
         }),
       })
       if (!response.ok) {

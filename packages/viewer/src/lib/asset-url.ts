@@ -24,6 +24,11 @@ export async function resolveAssetUrl(url: string | undefined | null): Promise<s
     return loadAssetUrl(url)
   }
 
+  // App-bundled custom furniture assets live under /items/terrum-* in public/.
+  if (url.startsWith('/items/terrum-')) {
+    return url
+  }
+
   // Absolute or relative path - prepend CDN URL
   const normalizedPath = url.startsWith('/') ? url : `/${url}`
   return `${getViewerConfig().assetsBaseUrl.replace(/\/$/, '')}${normalizedPath}`
@@ -48,6 +53,11 @@ export function resolveCdnUrl(url: string | undefined | null): string | null {
   if (url.startsWith('asset://')) {
     console.warn('Use resolveAssetUrl() for asset:// URLs, not resolveCdnUrl()')
     return null
+  }
+
+  // App-bundled custom furniture assets live under /items/terrum-* in public/.
+  if (url.startsWith('/items/terrum-')) {
+    return url
   }
 
   // Absolute or relative path - prepend CDN URL

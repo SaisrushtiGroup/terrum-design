@@ -584,3 +584,20 @@ test('plugin changes stay dirty even when carried alongside default install stat
   window.dispatchEvent(new Event('pagehide'))
   expect(mounted!.writes).toEqual([12])
 })
+
+test('saveNow({ force: true }) persists setScene replacements even when node count drops', async () => {
+  const { writes, statuses, controls } = await mount(20, true)
+  const resetGraph = graph(3)
+  useScene.getState().setScene(resetGraph.nodes as never, resetGraph.rootNodeIds as never)
+  clearSceneHistory()
+
+  controls.saveNow()
+  await Bun.sleep(0)
+  expect(writes).toEqual([])
+  expect(statuses.at(-1)).toBe('error')
+
+  controls.saveNow({ force: true })
+  await Bun.sleep(0)
+  expect(writes).toEqual([3])
+  expect(statuses.at(-1)).toBe('saved')
+})

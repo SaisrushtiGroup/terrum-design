@@ -7,6 +7,7 @@ import {
   FloorOpeningNode,
   getWallPlanFootprint,
   intersection,
+  OUTDOOR_ROOM_DEFAULTS,
   type Polygon,
   type Ring,
   SeparatorNode,
@@ -17,6 +18,12 @@ import {
 } from '@pascal-app/core'
 import { migrateRoomZones } from '@pascal-app/core/scene-migrations'
 import { nextId } from './ids'
+import {
+  classifyOutdoorTexts,
+  isPlaceholderRoomName,
+  nextOutdoorLabel,
+  type OutdoorClassification,
+} from './outdoor-semantics'
 
 /**
  * Maps IFC floors, finishes, ceilings and open-plan spaces onto Pascal's
@@ -265,6 +272,167 @@ function materializeRooms(nodes: SceneNodes, rooms: PreviewRoom[]) {
   }
 }
 
+function isOutdoorZoneNode(node: AnyNode | undefined): boolean {
+  if (node?.type !== 'zone') return false
+  return Boolean(node.roomType || node.enclosureStatus === 'open')
+}
+
+function meshPlanBounds(node: Extract<AnyNode, { type: 'imported-mesh' }>): Polygon | null {
+  let minX = Number.POSITIVE_INFINITY
+  let minZ = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let maxZ = Number.NEGATIVE_INFINITY
+  for (const prim of node.primitives) {
+    for (let i = 0; i + 2 < prim.positions.length; i += 3) {
+      const x = prim.positions[i]!
+      const z = prim.positions[i + 2]!
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (z < minZ) minZ = z
+      if (z > maxZ) maxZ = z
+    }
+  }
+  if (!(minX < maxX && minZ < maxZ)) return null
+  return {
+    outer: [
+      [minX, minZ],
+      [maxX, minZ],
+      [maxX, maxZ],
+      [minX, maxZ],
+    ],
+    holes: [],
+  }
+}
+
+/**
+ * Wall-loop rooms (and generic placeholder spaces) that sit over an outdoor
+ * slab or are bounded by outdoor parapet/railing walls (Deck, Porch, Terrace,
+ * Balcony, Patio) should keep that identity instead of being named "Room N"
+ * and given an indoor ceiling.
+ */
+function classifyOutdoorRoomsFromSlabs(nodes: SceneNodes, rooms: PreviewRoom[]) {
+  const levelIds = new Set(rooms.map((room) => room.levelId))
+  for (const levelId of levelIds) {
+    const levelZones = Object.values(nodes).filter(
+      (node): node is ZoneNode => node.type === 'zone' && node.parentId === levelId,
+    )
+    const slabs = Object.values(nodes).filter(
+      (node): node is SlabNode => node.type === 'slab' && node.parentId === levelId,
+    )
+    const slabMeshes = Object.values(nodes)
+      .filter(
+        (node): node is Extract<AnyNode, { type: 'imported-mesh' }> =>
+          node.type === 'imported-mesh' &&
+          node.parentId === levelId &&
+          (meta(node).ifcType === 'IFCSLAB' || meta(node).ifcType === 'IFCCOVERING'),
+      )
+      .map((node) => ({ node, polygon: meshPlanBounds(node) }))
+      .filter(
+        (entry): entry is { node: Extract<AnyNode, { type: 'imported-mesh' }>; polygon: Polygon } =>
+          Boolean(entry.polygon),
+      )
+
+    for (const room of rooms) {
+      if (room.levelId !== levelId || !room.zoneId || !(room.area > 1e-6)) continue
+      const zone = nodes[room.zoneId]
+      if (zone?.type !== 'zone') continue
+      const derived = meta(zone).ifcDerived === 'wall-loop'
+      if (!derived && !isPlaceholderRoomName(zone.name)) continue
+
+      const candidates: Array<{ node: AnyNode; overlap: number }> = []
+      for (const slab of slabs) {
+        const overlap = safeArea(() => intersection(room.polygon, footprint(slab)))
+        if (overlap >= room.area * 0.5) candidates.push({ node: slab, overlap })
+      }
+      if (candidates.length === 0) {
+        for (const entry of slabMeshes) {
+          const overlap = safeArea(() => intersection(room.polygon, entry.polygon))
+          if (overlap >= room.area * 0.5) candidates.push({ node: entry.node, overlap })
+        }
+      }
+      candidates.sort((a, b) => b.overlap - a.overlap)
+
+      let outdoor: ReturnType<typeof classifyOutdoorTexts> = null
+      for (const candidate of candidates) {
+        const m = meta(candidate.node)
+        outdoor = classifyOutdoorTexts([candidate.node.name, m.typeName, m.objectType, m.material])
+        if (outdoor) break
+      }
+      if (!outdoor) {
+        const wallIds = zone.boundaryWallIds?.length
+          ? zone.boundaryWallIds
+          : (room.preview.boundaryWallIds ?? [])
+        let totalLength = 0
+        const byType = new Map<string, { outdoor: OutdoorClassification; length: number }>()
+        for (const wallId of wallIds) {
+          const wall = nodes[wallId]
+          if (wall?.type !== 'wall') continue
+          const len = Math.hypot(...sub(wall.end, wall.start))
+          if (!(len > 1e-4)) continue
+          totalLength += len
+          const m = meta(wall)
+          const match = classifyOutdoorTexts([wall.name, m.typeName, m.objectType])
+          if (!match) continue
+          const key = `${match.roomType}:${match.label}`
+          const current = byType.get(key)
+          if (current) current.length += len
+          else byType.set(key, { outdoor: match, length: len })
+        }
+        const best = [...byType.values()].sort((a, b) => b.length - a.length)[0]
+        if (best && totalLength > 0 && best.length >= totalLength * 0.2) {
+          outdoor = best.outdoor
+        }
+      }
+      if (!outdoor) continue
+
+      const otherNames = levelZones
+        .filter((other) => other.id !== zone.id)
+        .map((other) => other.name)
+      zone.name = nextOutdoorLabel(outdoor.label, otherNames)
+      zone.roomType = outdoor.roomType
+      zone.enclosureStatus = 'open'
+      if (!outdoor.covered) zone.hasCeiling = false
+    }
+  }
+}
+
+function closestPointOnSegment(p: Point, a: Point, b: Point): { point: Point; dist: number } {
+  const ab = sub(b, a)
+  const lenSq = ab[0] * ab[0] + ab[1] * ab[1]
+  if (lenSq < 1e-12) return { point: a, dist: Math.hypot(...sub(p, a)) }
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / lenSq))
+  const point = add(a, ab, t)
+  return { point, dist: Math.hypot(...sub(p, point)) }
+}
+
+function pointInRing(point: Point, ring: Ring): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!
+    const b = ring[j]!
+    if (
+      a[1] > point[1] !== b[1] > point[1] &&
+      point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]
+    ) {
+      inside = !inside
+    }
+  }
+  return inside
+}
+
+function minDistToRing(point: Point, ring: Ring): number {
+  let best = Number.POSITIVE_INFINITY
+  for (let i = 0; i < ring.length; i++) {
+    const { dist } = closestPointOnSegment(point, ring[i]!, ring[(i + 1) % ring.length]!)
+    if (dist < best) best = dist
+  }
+  return best
+}
+
+function interiorDepth(point: Point, ring: Ring): number {
+  return pointInRing(point, ring) ? minDistToRing(point, ring) : 0
+}
+
 type Line = { start: Point; end: Point }
 
 function wallLines(nodes: SceneNodes, levelId: string): (Line & { thickness: number })[] {
@@ -305,9 +473,15 @@ function addSpaceSeparators(nodes: SceneNodes, rooms: PreviewRoom[]): number {
     const alongWalls = walls
     const borders: Line[] = []
     const members: ZoneNode[] = []
-    for (const group of groups.values()) {
+    const leakingSpaces: ZoneNode[] = []
+    for (const [face, group] of groups.entries()) {
+      const hasOverflow = group.some((space) => {
+        const spaceArea = safeArea(() => [footprint(space)])
+        return spaceArea > 1e-6 && face.area > spaceArea * 1.15
+      })
+      if (group.length === 1 && hasOverflow) leakingSpaces.push(...group)
+      if (group.length >= 2 || hasOverflow) members.push(...group)
       if (group.length < 2) continue
-      members.push(...group)
       for (let i = 0; i < group.length; i++)
         for (let j = i + 1; j < group.length; j++)
           borders.push(...sharedBorders(group[i]!.polygon, group[j]!.polygon))
@@ -330,7 +504,9 @@ function addSpaceSeparators(nodes: SceneNodes, rooms: PreviewRoom[]): number {
     const gaps = mergeCollinear(members.flatMap(openEdges))
     // A space mostly bounded by walls but open on one side (a glazed facade
     // exported as a curtain wall) is closed along its own open edges.
+    // Outdoor spaces (e.g. an unenclosed deck) intentionally stay open.
     const closers = open.flatMap((space) => {
+      if (isOutdoorZoneNode(space)) return []
       const edges = openEdges(space)
       const perimeter = space.polygon.reduce(
         (sum, point, index) =>
@@ -344,6 +520,7 @@ function addSpaceSeparators(nodes: SceneNodes, rooms: PreviewRoom[]): number {
       return perimeter > 0 && openLength <= perimeter * 0.7 ? edges : []
     })
     const connected = connectSeparators([...lines, ...gaps, ...closers], walls)
+    const bridgedEnds = new Set<string>()
     for (const [index, entry] of connected.entries()) {
       const { line } = entry
       const length = Math.hypot(...sub(line.end, line.start))
@@ -362,7 +539,60 @@ function addSpaceSeparators(nodes: SceneNodes, rooms: PreviewRoom[]): number {
           metadata: { ifcDerived: 'space-boundary' },
         }),
       )
+      bridgedEnds.add(`${line.start[0].toFixed(3)},${line.start[1].toFixed(3)}`)
+      bridgedEnds.add(`${line.end[0].toFixed(3)},${line.end[1].toFixed(3)}`)
       added++
+    }
+    // Offset/glazed walls sometimes leave a tight dangling corner gap (<= 0.35 m)
+    // that spills an indoor IFC space onto an adjacent deck or terrace.
+    if (leakingSpaces.length > 0 && walls.length >= 2) {
+      for (let i = 0; i < walls.length; i++) {
+        const wall = walls[i]!
+        for (const end of [wall.start, wall.end]) {
+          if (
+            walls.some(
+              (other, j) =>
+                j !== i && closestPointOnSegment(end, other.start, other.end).dist <= 0.02,
+            )
+          )
+            continue
+          const endKey = `${end[0].toFixed(3)},${end[1].toFixed(3)}`
+          if (bridgedEnds.has(endKey)) continue
+          const nearby = leakingSpaces.filter((space) => minDistToRing(end, space.polygon) <= 0.4)
+          if (nearby.length === 0) continue
+          let bestTarget: { point: Point; dist: number } | null = null
+          for (let j = 0; j < walls.length; j++) {
+            if (j === i) continue
+            const other = walls[j]!
+            const candidate = closestPointOnSegment(end, other.start, other.end)
+            if (candidate.dist < 0.1 || candidate.dist > MAX_SEPARATOR_GAP) continue
+            if (!bestTarget || candidate.dist < bestTarget.dist) bestTarget = candidate
+          }
+          if (!bestTarget) continue
+          const targetKey = `${bestTarget.point[0].toFixed(3)},${bestTarget.point[1].toFixed(3)}`
+          if (bridgedEnds.has(targetKey)) continue
+          const mid: Point = [
+            (end[0] + bestTarget.point[0]) / 2,
+            (end[1] + bestTarget.point[1]) / 2,
+          ]
+          if (nearby.some((space) => interiorDepth(mid, space.polygon) > 0.12)) continue
+          attach(
+            nodes,
+            SeparatorNode.parse({
+              id: nextId('separator'),
+              type: 'separator',
+              name: 'Space boundary',
+              parentId: levelId,
+              start: end,
+              end: bestTarget.point,
+              metadata: { ifcDerived: 'space-boundary' },
+            }),
+          )
+          bridgedEnds.add(endKey)
+          bridgedEnds.add(targetKey)
+          added++
+        }
+      }
     }
   }
   return added
@@ -618,6 +848,13 @@ function classifySlabs(slabs: SlabNode[], rooms: PreviewRoom[]): SlabInfo[] {
     // A flooring covering is a finish or nothing: it never carries a room.
     info.kind = covering ? 'other' : 'structural'
     if (!covering && info.slab.thickness > MAX_FINISH_THICKNESS + 1e-6) continue
+    if (
+      !covering &&
+      /\b(?:stair|tread|step|landing)\b/i.test(
+        `${info.slab.name ?? ''} ${String(meta(info.slab).typeName ?? '')} ${String(meta(info.slab).objectType ?? '')}`,
+      )
+    )
+      continue
     const support = infos
       .filter(
         (other) =>
@@ -693,7 +930,12 @@ function assignLevelFloors(
       }),
     ),
   )
-  const occupied = union([...rooms.map((room) => room.polygon), ...wallArea])
+  const occupied = union([
+    ...rooms
+      .filter((room) => !isOutdoorZoneNode(room.zoneId ? nodes[room.zoneId] : undefined))
+      .map((room) => room.polygon),
+    ...wallArea,
+  ])
 
   type FinishPart = { info: SlabInfo; parts: Polygon[]; share: number }
   type RoomFloor = {
@@ -753,14 +995,27 @@ function assignLevelFloors(
       clear,
     })
   }
-  const mainTop = dominantTop(floors.map((floor) => ({ top: floor.top, weight: floor.room.area })))
+  const indoorFloors = floors.filter(
+    (floor) => !isOutdoorZoneNode(floor.room.zoneId ? nodes[floor.room.zoneId] : undefined),
+  )
+  const mainTop = dominantTop(
+    (indoorFloors.length > 0 ? indoorFloors : floors).map((floor) => ({
+      top: floor.top,
+      weight: floor.room.area,
+    })),
+  )
 
   const plates = new Set<SlabInfo>()
+  const splitSlabsByInfo = new Map<SlabInfo, SlabNode[]>()
   for (const info of structural) {
     // A slab under part of a room stays hand-drawn rather than grow into a
     // plate under all of it; once it carries whole rooms, a room it only
     // partly floors joins the plate with its missing floor left open.
-    const own = floors.filter((floor) => floor.slab === info)
+    const own = floors.filter(
+      (floor) =>
+        floor.slab === info &&
+        !isOutdoorZoneNode(floor.room.zoneId ? nodes[floor.room.zoneId] : undefined),
+    )
     if (!own.some((floor) => floor.covered) || mainTop === undefined) continue
     const top = dominantTop(own.map((floor) => ({ top: floor.top, weight: floor.room.area })))!
     if (Math.abs(top - mainTop) > FLOOR_TOP_TOLERANCE) continue
@@ -777,9 +1032,10 @@ function assignLevelFloors(
     }
     const split = area(outside) > Math.max(MAX_OVERHANG_AREA, info.area * MAX_OVERHANG_SHARE)
     if (split) {
+      const created: SlabNode[] = []
       for (const [index, part] of outside.entries()) {
         if (area([part]) < MAX_OVERHANG_AREA / 2) continue
-        attach(nodes, {
+        const partSlab: SlabNode = {
           ...slab,
           id: nextId('slab') as SlabNode['id'],
           name: `${slab.name ?? 'Slab'} (outside rooms${index ? ` ${index + 1}` : ''})`,
@@ -787,9 +1043,12 @@ function assignLevelFloors(
           holes: part.holes,
           holeMetadata: part.holes.map(() => ({ source: 'manual' as const })),
           metadata: { ...slab.metadata, ifcSplit: 'outside-rooms' },
-        })
+        }
+        attach(nodes, partSlab)
+        created.push(partSlab)
         stats.manualFloors++
       }
+      splitSlabsByInfo.set(info, created)
     }
     const anyFloor = union(infos.map((other) => ({ outer: other.polygon.outer, holes: [] })))
     for (const floor of own) {
@@ -857,6 +1116,27 @@ function assignLevelFloors(
     const zone = floor.room.zoneId ? nodes[floor.room.zoneId] : undefined
     if (zone?.type !== 'zone') continue
     if (plates.has(floor.slab)) {
+      if (isOutdoorZoneNode(zone)) {
+        // Keep outdoor rooms off the shared indoor base plate even when enclosed
+        // by parapet walls: bind them to the split outdoor slab or drop them.
+        const outdoorSlabs = splitSlabsByInfo.get(floor.slab) ?? []
+        const cover = outdoorSlabs
+          .map((candidate) => ({
+            candidate,
+            overlap: safeArea(() => intersection(floor.room.polygon, footprint(candidate))),
+          }))
+          .filter((entry) => entry.overlap > 1e-4)
+          .sort((a, b) => b.overlap - a.overlap)[0]?.candidate
+        if (cover) {
+          zone.floor = { ...zone.floor, sourceSlabId: cover.id }
+        } else if (zone.roomType) {
+          zone.floor = {
+            ...zone.floor,
+            drop: zone.floor?.drop ?? OUTDOOR_ROOM_DEFAULTS[zone.roomType].drop,
+          }
+        }
+        continue
+      }
       if (!floor.finishes.length) continue
       // The finish under most of the room is its floor finish; others (or all
       // of them, when none dominates) are painted regions clipped to the room.
@@ -986,6 +1266,7 @@ export function applyRoomFirstStructure(
   stats.separators = addSpaceSeparators(nodes, rooms)
   if (stats.separators) rooms = previewRooms(nodes)
   materializeRooms(nodes, rooms)
+  classifyOutdoorRoomsFromSlabs(nodes, rooms)
 
   const levels = Object.values(nodes).filter((node) => node.type === 'level')
   for (const level of levels) {

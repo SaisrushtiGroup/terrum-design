@@ -1,5 +1,6 @@
 import {
   type AnyNodeId,
+  autoFurnishScene,
   type BuildingNode,
   clearSceneHistory,
   getArtifactStore,
@@ -483,6 +484,8 @@ export interface SettingsPanelProps {
    * current image and a way to make a new one.
    */
   thumbnail?: ReactNode
+  /** Invoked after the user explicitly replaces or resets the entire scene (e.g. Load build). */
+  onSceneReplaced?: () => void
 }
 
 function FloorSettingsSection() {
@@ -620,6 +623,7 @@ export function SettingsPanel({
   onVisibilityChange,
   preferences,
   thumbnail,
+  onSceneReplaced,
 }: SettingsPanelProps = {}) {
   const i18n = usePascalI18n()
   const tabPanelId = useId()
@@ -824,6 +828,9 @@ export function SettingsPanel({
     const { build: parsed, refusedIds, refusal } = await bringBuildArtifacts(file)
     if (targetProjectId !== useViewer.getState().projectId || artifactStore !== getArtifactStore())
       return
+    autoFurnishScene(parsed.nodes as Record<string, Record<string, unknown>>, {
+      onlyIfEmpty: true,
+    })
     if (refusal) {
       useFloorplanMode
         .getState()
@@ -850,6 +857,7 @@ export function SettingsPanel({
     resetSelection()
     setPhase('site')
     setPendingImport(null)
+    onSceneReplaced?.()
   }
 
   const handleResetToDefault = () => {
@@ -860,6 +868,7 @@ export function SettingsPanel({
     resetSelection()
     setPhase('building')
     selectDefaultBuildingAndLevel()
+    onSceneReplaced?.()
   }
 
   const handleCopyProjectId = async () => {

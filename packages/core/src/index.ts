@@ -13,6 +13,13 @@ export type {
   PointVisible,
   PointWorld,
 } from './agent-operations/point-context'
+export {
+  type AutoFurnishOptions,
+  type AutoFurnishResult,
+  autoFurnishScene,
+  type SplitZonesResult,
+  splitCompoundZones,
+} from './auto-furnish'
 export * from './commands/structure'
 export {
   type CutOpeningInput,

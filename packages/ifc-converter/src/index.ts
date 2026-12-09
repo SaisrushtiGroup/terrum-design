@@ -44,6 +44,12 @@ import {
   keepValidTriangles,
 } from './geometry-validity'
 import { nextId, seedIds } from './ids'
+import {
+  classifyOutdoorTexts,
+  hasOutdoorMarker,
+  isPlaceholderRoomName,
+  nextOutdoorLabel,
+} from './outdoor-semantics'
 import { applyRoomFirstStructure } from './room-first'
 import { selectStoreyForElevation } from './storey-semantics'
 import { getUnitFactor, nonSiUnitTypes } from './units'
@@ -333,6 +339,8 @@ type ExtrusionData = {
   innerCurves: number[][][]
   // ExtrudedDirection in the extrusion Position frame (model axes, unnormalised).
   direction: number[] | null
+  // Number of geometry items inside Body (direct or unwrapped from MappedRepresentation).
+  itemCount: number
 }
 
 type ExtrudedPlan = {
@@ -464,10 +472,12 @@ function getBodyExtrusionData(ifcApi: WebIFC.IfcAPI, modelID: number, element: a
     profilePlacement: null,
     innerCurves: [],
     direction: null,
+    itemCount: 0,
   }
   try {
     if (!element.Representation?.value) return result
     const prodRep = ifcApi.GetLine(modelID, element.Representation.value)
+    let matched = false
     for (const repRef of prodRep.Representations) {
       const rep = ifcApi.GetLine(modelID, repRef.value)
       if (rep.RepresentationIdentifier?.value !== 'Body') continue
@@ -475,21 +485,29 @@ function getBodyExtrusionData(ifcApi: WebIFC.IfcAPI, modelID: number, element: a
       for (const itemRef of rep.Items) {
         const item = ifcApi.GetLine(modelID, itemRef.value)
 
-        // Direct extrusion or BooleanClippingResult
-        if (extractFromExtrusionItem(ifcApi, modelID, item, result)) return result
-
-        // MappedRepresentation → unwrap to inner items
         if (item.MappingSource?.value) {
           const src = ifcApi.GetLine(modelID, item.MappingSource.value)
           if (src.MappedRepresentation?.value) {
             const mapped = ifcApi.GetLine(modelID, src.MappedRepresentation.value)
             if (mapped.Items) {
-              for (const mItemRef of mapped.Items) {
-                const mItem = ifcApi.GetLine(modelID, mItemRef.value)
-                if (extractFromExtrusionItem(ifcApi, modelID, mItem, result)) return result
+              result.itemCount += mapped.Items.length
+              if (!matched) {
+                for (const mItemRef of mapped.Items) {
+                  const mItem = ifcApi.GetLine(modelID, mItemRef.value)
+                  if (extractFromExtrusionItem(ifcApi, modelID, mItem, result)) {
+                    matched = true
+                    break
+                  }
+                }
               }
             }
           }
+          continue
+        }
+
+        result.itemCount += 1
+        if (!matched && extractFromExtrusionItem(ifcApi, modelID, item, result)) {
+          matched = true
         }
       }
     }
@@ -836,10 +854,20 @@ function extractImportedMeshPrimitives(
           )
         }
 
-        const mesh = keepValidTriangles(
-          { positions, normals, indices: Array.from(sourceIndices) },
-          report,
-        )
+        const det3 =
+          matrix[0]! * (matrix[5]! * matrix[10]! - matrix[9]! * matrix[6]!) -
+          matrix[4]! * (matrix[1]! * matrix[10]! - matrix[9]! * matrix[2]!) +
+          matrix[8]! * (matrix[1]! * matrix[6]! - matrix[5]! * matrix[2]!)
+        const indices = Array.from(sourceIndices)
+        if (det3 < 0) {
+          for (let tri = 0; tri + 2 < indices.length; tri += 3) {
+            const tmp = indices[tri + 1]!
+            indices[tri + 1] = indices[tri + 2]!
+            indices[tri + 2] = tmp
+          }
+        }
+
+        const mesh = keepValidTriangles({ positions, normals, indices }, report)
         if (mesh) {
           primitives.push({
             ...mesh,
@@ -1221,23 +1249,53 @@ export async function convertIfcToPascalWithReport(
         elementElevation = worldToScene(transformPoint3(matrix, [0, 0, 0]))[2]!
       }
     } catch {
-      /* use highest storey */
+      /* fall through to mesh elevation */
+    }
+    if (!Number.isFinite(elementElevation)) {
+      try {
+        const flatMesh = ifcApi.GetFlatMesh(modelID, expressId)
+        try {
+          let minY = Number.POSITIVE_INFINITY
+          for (let gi = 0; gi < flatMesh.geometries.size(); gi++) {
+            const placed = flatMesh.geometries.get(gi)
+            const m = placed.flatTransformation
+            if (!isFiniteMatrix(m)) continue
+            const geom = ifcApi.GetGeometry(modelID, placed.geometryExpressID)
+            try {
+              const verts = ifcApi.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize())
+              for (let v = 0; v + 5 < verts.length; v += 6) {
+                const wy =
+                  m[1]! * verts[v]! + m[5]! * verts[v + 1]! + m[9]! * verts[v + 2]! + m[13]!
+                if (Number.isFinite(wy) && wy < minY) minY = wy
+              }
+            } finally {
+              ;(geom as { delete?: () => void }).delete?.()
+            }
+          }
+          if (Number.isFinite(minY)) elementElevation = minY - originOffset[2]! * unitFactor
+        } finally {
+          ;(flatMesh as { delete?: () => void }).delete?.()
+        }
+      } catch {
+        /* use highest storey */
+      }
     }
 
-    const candidates = [...storeyExpressIds]
-      .filter((candidate) => {
-        if (buildingExpressId == null) return true
-        let ancestor: number | undefined = candidate
-        for (let guard = 0; guard < 20 && ancestor != null; guard++) {
-          if (ancestor === buildingExpressId) return true
-          ancestor = parentMap.get(ancestor)
-        }
-        return false
-      })
-      .map((candidate) => ({
-        expressId: candidate,
-        elevation: storeyElevationByExpressId.get(candidate) ?? 0,
-      }))
+    const matchingCandidates = [...storeyExpressIds].filter((candidate) => {
+      if (buildingExpressId == null) return true
+      let ancestor: number | undefined = candidate
+      for (let guard = 0; guard < 20 && ancestor != null; guard++) {
+        if (ancestor === buildingExpressId) return true
+        ancestor = parentMap.get(ancestor)
+      }
+      return false
+    })
+    const candidates = (
+      matchingCandidates.length > 0 ? matchingCandidates : [...storeyExpressIds]
+    ).map((candidate) => ({
+      expressId: candidate,
+      elevation: storeyElevationByExpressId.get(candidate) ?? 0,
+    }))
 
     return selectStoreyForElevation(candidates, elementElevation)
   }
@@ -1521,7 +1579,7 @@ export async function convertIfcToPascalWithReport(
           (storeyElevationByExpressId.get(expressId) ?? 0)
         : (grossHeightByExpressId.get(expressId) ?? DEFAULT_LEVEL_HEIGHT)
       level.level = index
-      level.height = height > 0.1 ? height : DEFAULT_LEVEL_HEIGHT
+      level.height = height > 0.001 ? height : DEFAULT_LEVEL_HEIGHT
       // baseElevation is an additive offset on top of the stack, so only the
       // group's lowest storey needs it; the rest inherit it through the
       // cumulative stack and keep their floor-to-floor heights.
@@ -1662,8 +1720,11 @@ export async function convertIfcToPascalWithReport(
           onReferenceLine = true
           const s0 = worldToScene(transformPoint3(worldMat, axisPts[0]))
           const s1 = worldToScene(transformPoint3(worldMat, axisPts[axisPts.length - 1]))
-          start = [s0[0], s0[1]]
-          end = [s1[0], s1[1]]
+          const chordLen = Math.hypot(s1[0]! - s0[0]!, s1[1]! - s0[1]!)
+          if (!(chordLen < 1e-6 && importedMeshPrimitivesFor(wallExpressID).length > 0)) {
+            start = [s0[0], s0[1]]
+            end = [s1[0], s1[1]]
+          }
         } else {
           // Fallback: use placement origin + body XDim for length
           const s = worldToScene(transformPoint3(worldMat, [0, 0, 0]))
@@ -1673,6 +1734,10 @@ export async function convertIfcToPascalWithReport(
 
         // Get body extrusion data for thickness/height
         const body = getBodyExtrusionData(ifcApi, modelID, wall)
+
+        if (!axisPts && body.itemCount > 1 && importedMeshPrimitivesFor(wallExpressID).length > 0) {
+          end = null
+        }
 
         if (body.depth) {
           if (opts.extrusionDepthIsHeight) {
@@ -1700,7 +1765,10 @@ export async function convertIfcToPascalWithReport(
         // profile. IFC rectangle/profile dimensions are centered on the wall
         // placement origin. Treating that origin as an endpoint shifts every
         // such wall by half its own length (most visible on exterior walls).
-        if (!axisPts) {
+        if (
+          !axisPts &&
+          !(body.itemCount > 1 && importedMeshPrimitivesFor(wallExpressID).length > 0)
+        ) {
           const extrusionMat = getExtrusionPosition(ifcApi, modelID, wall)
           const centerlineMat = extrusionMat ? multiply(worldMat, extrusionMat) : worldMat
           let localStart: number[] | null = null
@@ -1736,8 +1804,18 @@ export async function convertIfcToPascalWithReport(
         // keep defaults
       }
 
-      // Skip walls where we couldn't determine geometry
-      if (!end) {
+      // Skip walls where we couldn't determine geometry, or tiny stubs with mesh
+      // geometry that wall cleanup would prune into invisibility.
+      const wallLengthM = end ? Math.hypot(end[0] - start[0], end[1] - start[1]) : 0
+      const willBePruned =
+        simplificationOptions?.enabled !== false &&
+        wallLengthM < 0.08 &&
+        !hostToOpenings.has(wallExpressID)
+      if (
+        !end ||
+        ((wallLengthM < 1e-6 || willBePruned) &&
+          importedMeshPrimitivesFor(wallExpressID).length > 0)
+      ) {
         expressIdToNodeId.delete(wallExpressID)
         continue
       }
@@ -2016,16 +2094,27 @@ export async function convertIfcToPascalWithReport(
     }
   }
 
+  // Track openings that already belong to an explicit IFC void host so an
+  // opening whose host fell back to imported-mesh (e.g. a multi-wing parapet)
+  // is never re-parented onto an unrelated wall on another storey.
+  const explicitlyHostedFills = new Set<number>()
+  for (const openingIds of hostToOpenings.values()) {
+    for (const openingId of openingIds) {
+      const fillId = openingToFill.get(openingId)
+      if (fillId) explicitlyHostedFills.add(fillId)
+    }
+  }
+
   // Process any doors/windows NOT linked via the void/fill chain. Some
   // exporters (e.g. the Paris sample) carve openings with
   // IFCRELVOIDSELEMENT but omit IFCRELFILLSELEMENT, so the
   // door/window → wall link is only implicit in the element's world
   // placement. We recover it by projecting the element's world position
-  // onto the nearest wall segment. Anything farther than
-  // HOST_WALL_MAX_DIST from every wall is left for the exact imported-mesh
-  // fallback below. A standalone Pascal door/window has wall-local
-  // coordinates, so putting one at its spatial container's origin silently
-  // moves it away from its IFC placement.
+  // onto the nearest wall segment at a compatible elevation. Anything
+  // farther than HOST_WALL_MAX_DIST from every matching wall is left for
+  // the exact imported-mesh fallback below. A standalone Pascal door/window
+  // has wall-local coordinates, so putting one at its spatial container's
+  // origin silently moves it away from its IFC placement.
   const HOST_WALL_MAX_DIST = 1.0 // metres
 
   type WallInfo = {
@@ -2034,6 +2123,7 @@ export async function convertIfcToPascalWithReport(
     end: [number, number]
     length: number
     baseY: number
+    topY: number
   }
   const wallInfos: WallInfo[] = []
   for (const [wallExpressId, wallNodeId] of expressIdToNodeId) {
@@ -2052,20 +2142,25 @@ export async function convertIfcToPascalWithReport(
     } catch {
       /* keep baseY = 0 */
     }
-    wallInfos.push({ nodeId: wallNodeId, start: w.start, end: w.end, length, baseY })
+    const wallHeight = w.height ?? DEFAULT_WALL_HEIGHT
+    wallInfos.push({
+      nodeId: wallNodeId,
+      start: w.start,
+      end: w.end,
+      length,
+      baseY,
+      topY: baseY + wallHeight,
+    })
   }
 
-  // Pick the host wall for an opening at ground-plane point [x, y] with
+  // Pick the host wall for an opening at scene point [x, y, z] with
   // the given width. Among walls within HOST_WALL_MAX_DIST
-  // perpendicular, prefer one long enough to contain the opening — the
-  // castle's IFCWALL decomposition leaves tiny stub walls near corners,
-  // and a plain nearest-by-distance match would snap (say) a 0.7m door
-  // onto a 0.4m stub, so its CSG cutout overflows and breaks the wall.
-  // Returns the along-wall position already clamped so the opening
-  // footprint stays inside the wall.
-  const findHostWall = (x: number, y: number, width: number) => {
+  // perpendicular and overlapping vertically, prefer one long enough to
+  // contain the opening.
+  const findHostWall = (x: number, y: number, z: number | undefined, width: number) => {
     let best: { info: WallInfo; along: number; dist: number; fits: boolean } | null = null
     for (const info of wallInfos) {
+      if (z !== undefined && (z < info.baseY - 0.5 || z > info.topY + 0.25)) continue
       const dx = info.end[0] - info.start[0]
       const dy = info.end[1] - info.start[1]
       const lenSq = dx * dx + dy * dy
@@ -2097,7 +2192,7 @@ export async function convertIfcToPascalWithReport(
   }
 
   for (const fillId of [...doorExpressIds, ...windowExpressIds]) {
-    if (expressIdToNodeId.has(fillId)) continue
+    if (expressIdToNodeId.has(fillId) || explicitlyHostedFills.has(fillId)) continue
     try {
       const element = ifcApi.GetLine(modelID, fillId)
       const isDoor = doorExpressIds.has(fillId)
@@ -2127,7 +2222,7 @@ export async function convertIfcToPascalWithReport(
       }
 
       const effWidth = width ?? (isDoor ? 0.9 : 1.0)
-      const hosted = scene ? findHostWall(scene[0], scene[1], effWidth) : null
+      const hosted = scene ? findHostWall(scene[0], scene[1], scene[2], effWidth) : null
 
       // Native Pascal openings require a native Pascal wall. Preserve
       // unhosted openings as exact IFC meshes instead of inventing a
@@ -2231,6 +2326,15 @@ export async function convertIfcToPascalWithReport(
     // bottom: the top is wherever the extrusion ends highest. The mesh wins
     // when the body is more than that one extrusion (extra items, clipping).
     const meshRange = meshHeightRange(slabExpressID)
+    if (
+      hasMesh &&
+      meshRange &&
+      plan.top !== null &&
+      plan.bottom !== null &&
+      Math.abs(meshRange.max - meshRange.min - (plan.top - plan.bottom)) > 0.05
+    ) {
+      continue
+    }
     const meshAgrees =
       !meshRange ||
       (plan.top !== null &&
@@ -2376,6 +2480,16 @@ export async function convertIfcToPascalWithReport(
     const roofExpressID = roofs.get(i)
     if (expressIdToNodeId.has(roofExpressID)) continue
 
+    // A standalone IFCROOF with its own mesh and no aggregated child slabs
+    // renders nothing as an empty RoofNode; keep its exact mesh instead.
+    const roofChildren = childrenMap.get(roofExpressID)
+    if (
+      (!roofChildren || roofChildren.size === 0) &&
+      importedMeshPrimitivesFor(roofExpressID).length > 0
+    ) {
+      continue
+    }
+
     const roof = ifcApi.GetLine(modelID, roofExpressID)
     const nodeId = nodeIdFor(roofExpressID, 'roof')
     expressIdToNodeId.set(roofExpressID, nodeId)
@@ -2476,10 +2590,7 @@ export async function convertIfcToPascalWithReport(
       if (expressIdToNodeId.has(colExpressID)) continue
 
       const col = ifcApi.GetLine(modelID, colExpressID)
-      const nodeId = nodeIdFor(colExpressID, 'column')
-      expressIdToNodeId.set(colExpressID, nodeId)
-
-      const parentNodeId = resolveElementParent(colExpressID)
+      const hasMesh = importedMeshPrimitivesFor(colExpressID).length > 0
 
       let position: [number, number, number] = [0, 0, 0]
       let width: number | undefined
@@ -2487,15 +2598,32 @@ export async function convertIfcToPascalWithReport(
       let height: number | undefined
       let profileShape: 'round' | 'rectangular' | null = null
       let profileRadius: number | undefined
+      let fallbackToMesh = false
 
       try {
         const worldMat = col.ObjectPlacement?.value
           ? resolveWorldTransform(ifcApi, modelID, col.ObjectPlacement.value)
           : identity()
-        const s = worldToScene(transformPoint3(worldMat, [0, 0, 0]))
+        const body = getBodyExtrusionData(ifcApi, modelID, col)
+        const dirLen = body.direction
+          ? Math.hypot(body.direction[0] ?? 0, body.direction[1] ?? 0, body.direction[2] ?? 0)
+          : 1
+        const verticalDir =
+          !body.direction || (dirLen > 1e-6 && Math.abs(body.direction[2] ?? 1) / dirLen >= 0.999)
+        const missingDims = body.depth == null || (body.xDim == null && body.radius == null)
+        if (hasMesh && (body.itemCount > 1 || missingDims || !verticalDir)) {
+          fallbackToMesh = true
+        }
+
+        const extrusionMat = getExtrusionPosition(ifcApi, modelID, col)
+        let localOrigin: number[] = [0, 0, 0]
+        if (body.profilePlacement) {
+          localOrigin = transformPoint3(body.profilePlacement, [0, 0, 0])
+        }
+        const combinedMat = extrusionMat ? multiply(worldMat, extrusionMat) : worldMat
+        const s = worldToScene(transformPoint3(combinedMat, localOrigin))
         position = toPascalPoint(s, elementLevelElevation(colExpressID))
 
-        const body = getBodyExtrusionData(ifcApi, modelID, col)
         if (body.depth) height = body.depth * unitFactor
         if (opts.swapProfileDimensions) {
           if (body.yDim) width = body.yDim * unitFactor
@@ -2507,8 +2635,14 @@ export async function convertIfcToPascalWithReport(
         profileShape = body.profileShape
         if (body.radius != null) profileRadius = body.radius * unitFactor
       } catch {
-        /* keep defaults */
+        if (hasMesh) fallbackToMesh = true
       }
+
+      if (fallbackToMesh) continue
+
+      const nodeId = nodeIdFor(colExpressID, 'column')
+      expressIdToNodeId.set(colExpressID, nodeId)
+      const parentNodeId = resolveElementParent(colExpressID)
 
       // Structural IFC columns are plain shafts. The ColumnNode defaults
       // are decorative (round-rings base + simple capital + a necked
@@ -2616,6 +2750,28 @@ export async function convertIfcToPascalWithReport(
 
         const spaceName = space.Name?.value
         const longName = space.LongName?.value
+        const objectType = space.ObjectType?.value
+        const description = space.Description?.value
+        const interiorOrExterior = String(space.InteriorOrExteriorSpace?.value ?? '').toUpperCase()
+        const outdoor = classifyOutdoorTexts([longName, spaceName, objectType, description])
+        const isExternal = interiorOrExterior === 'EXTERNAL'
+        const isOutdoor = Boolean(
+          outdoor || isExternal || hasOutdoorMarker([longName, spaceName, objectType, description]),
+        )
+        const usedLevelNames = Object.values(nodes)
+          .filter((n): n is ZoneNode => n.type === 'zone' && n.parentId === parentNodeId)
+          .map((n) => n.name)
+
+        let resolvedName = longName || spaceName || ''
+        if (isPlaceholderRoomName(resolvedName)) {
+          const descriptive = [objectType, description].find(
+            (text) => typeof text === 'string' && text.trim() && !isPlaceholderRoomName(text),
+          )
+          if (descriptive) resolvedName = descriptive.trim()
+          else if (outdoor) resolvedName = nextOutdoorLabel(outdoor.label, usedLevelNames)
+          else if (!resolvedName) resolvedName = `Space ${i + 1}`
+        }
+
         const roomNumberCandidate =
           longName && spaceName !== longName ? (spaceName ?? '').trim() : ''
         const roomNumber = roomNumberCandidate.length <= 32 ? roomNumberCandidate : ''
@@ -2625,13 +2781,16 @@ export async function convertIfcToPascalWithReport(
           id: nodeId,
           type: 'zone',
           color: zoneColorForSeed(nodeId),
-          name: longName || spaceName || `Space ${i + 1}`,
+          name: resolvedName,
           parentId: parentNodeId,
           visible: true,
           polygon,
           // The room keeps this identity point through adoption and edits.
           seed: polygonInteriorPoint({ polygon }),
           spaceRole: 'room',
+          ...(outdoor ? { roomType: outdoor.roomType } : {}),
+          ...(isOutdoor ? { enclosureStatus: 'open' as const } : {}),
+          ...(outdoor && !outdoor.covered ? { hasCeiling: false as const } : {}),
           roomNumber,
           ceilingHeight: Math.max(0.1, ceilingHeight),
           metadata: buildMetadata({
@@ -2640,6 +2799,7 @@ export async function convertIfcToPascalWithReport(
             globalId: space.GlobalId?.value,
             predefinedType: space.PredefinedType?.value,
             ifcName: spaceName,
+            objectType,
             footprintApproximated: footprintApproximated || undefined,
           }),
         })
@@ -2707,46 +2867,87 @@ export async function convertIfcToPascalWithReport(
     }
   }
 
-  // Preserve every unsupported building element as serialized triangle
-  // geometry. Failed native walls/slabs are included so unusual BRep or
-  // mapped geometry remains visible instead of silently disappearing.
-  const fallbackTypes = new Map<number, string>()
-  const addFallbackType = (value: unknown, label: string) => {
-    if (typeof value === 'number' && value > 0) fallbackTypes.set(value, label)
+  // Preserve every unsupported or non-native building element as serialized
+  // triangle geometry. Discover elements dynamically from StreamAllMeshes and
+  // GetAllTypesOfModel (without relying on a predefined element allowlist) so
+  // stairs, spiral stairs, ramps, assemblies, proxies, MEP, and failed native
+  // elements always remain visible.
+  const excludedFallbackTypes = new Set<number>(
+    [
+      WebIFC.IFCPROJECT,
+      WebIFC.IFCSITE,
+      WebIFC.IFCBUILDING,
+      WebIFC.IFCBUILDINGSTOREY,
+      WebIFC.IFCOPENINGELEMENT,
+      WebIFC.IFCSPACE,
+    ].filter((v): v is number => typeof v === 'number' && v > 0),
+  )
+  const aggregateContainerTypes = new Set<number>(
+    [
+      WebIFC.IFCWALL,
+      WebIFC.IFCWALLSTANDARDCASE,
+      WebIFC.IFCSLAB,
+      WebIFC.IFCROOF,
+      WebIFC.IFCCURTAINWALL,
+    ].filter((v): v is number => typeof v === 'number' && v > 0),
+  )
+
+  const fallbackCandidates = new Map<number, string>()
+  try {
+    ifcApi.StreamAllMeshes(modelID, (mesh) => {
+      const expressId = mesh.expressID
+      if (expressIdToNodeId.has(expressId) || unreadableGeometry.has(expressId)) return
+      try {
+        const element = ifcApi.GetLine(modelID, expressId)
+        if (!element || excludedFallbackTypes.has(element.type)) return
+        const typeName =
+          ifcApi.GetNameFromTypeCode?.(element.type)?.toUpperCase() || `IFC_${element.type}`
+        fallbackCandidates.set(expressId, typeName)
+      } catch {
+        /* ignore unreadable element header */
+      }
+    })
+  } catch {
+    /* fall through to dynamic model type scan */
   }
-  addFallbackType(WebIFC.IFCBEAM, 'IFCBEAM')
-  addFallbackType(WebIFC.IFCBEAMSTANDARDCASE, 'IFCBEAMSTANDARDCASE')
-  addFallbackType(WebIFC.IFCFURNISHINGELEMENT, 'IFCFURNISHINGELEMENT')
-  addFallbackType(WebIFC.IFCBUILDINGELEMENTPROXY, 'IFCBUILDINGELEMENTPROXY')
-  addFallbackType(WebIFC.IFCRAILING, 'IFCRAILING')
-  addFallbackType(WebIFC.IFCCOVERING, 'IFCCOVERING')
-  addFallbackType(WebIFC.IFCCURTAINWALL, 'IFCCURTAINWALL')
-  addFallbackType(WebIFC.IFCPLATE, 'IFCPLATE')
-  addFallbackType(WebIFC.IFCMEMBER, 'IFCMEMBER')
-  addFallbackType(WebIFC.IFCFOOTING, 'IFCFOOTING')
-  addFallbackType(WebIFC.IFCGEOGRAPHICELEMENT, 'IFCGEOGRAPHICELEMENT')
-  addFallbackType(WebIFC.IFCSTAIRFLIGHT, 'IFCSTAIRFLIGHT')
-  addFallbackType(WebIFC.IFCSTAIR, 'IFCSTAIR')
-  addFallbackType(WebIFC.IFCSPACE, 'IFCSPACE')
-  addFallbackType(WebIFC.IFCWALL, 'IFCWALL')
-  addFallbackType(WebIFC.IFCWALLSTANDARDCASE, 'IFCWALLSTANDARDCASE')
-  addFallbackType(WebIFC.IFCSLAB, 'IFCSLAB')
-  addFallbackType(WebIFC.IFCWINDOW, 'IFCWINDOW')
-  addFallbackType(WebIFC.IFCWINDOWSTANDARDCASE, 'IFCWINDOWSTANDARDCASE')
-  addFallbackType(WebIFC.IFCDOOR, 'IFCDOOR')
-  addFallbackType(WebIFC.IFCDOORSTANDARDCASE, 'IFCDOORSTANDARDCASE')
+
+  // Also scan every IfcElement type present in the model in case
+  // StreamAllMeshes threw partway through or skipped a subtype.
+  try {
+    for (const modelType of ifcApi.GetAllTypesOfModel?.(modelID) ?? []) {
+      const ifcType = modelType.typeID
+      if (excludedFallbackTypes.has(ifcType)) continue
+      if (typeof ifcApi.IsIfcElement === 'function' && !ifcApi.IsIfcElement(ifcType)) continue
+      const ifcTypeName = (
+        ifcApi.GetNameFromTypeCode?.(ifcType) ||
+        modelType.typeName ||
+        `IFC_${ifcType}`
+      ).toUpperCase()
+      let elements
+      try {
+        elements = ifcApi.GetLineIDsWithType(modelID, ifcType)
+      } catch {
+        continue
+      }
+      for (let i = 0; i < elements.size(); i++) {
+        const expressId = elements.get(i)
+        if (!fallbackCandidates.has(expressId)) {
+          fallbackCandidates.set(expressId, ifcTypeName)
+        }
+      }
+    }
+  } catch {
+    /* ignore dynamic type scan error */
+  }
 
   let importedMeshCount = 0
-  for (const [ifcType, ifcTypeName] of fallbackTypes) {
-    let elements
-    try {
-      elements = ifcApi.GetLineIDsWithType(modelID, ifcType)
-    } catch {
-      continue
-    }
-    for (let i = 0; i < elements.size(); i++) {
-      const expressId = elements.get(i)
-      if (expressIdToNodeId.has(expressId)) continue
+  let fallbackIndex = 0
+  for (const [expressId, ifcTypeName] of fallbackCandidates) {
+    fallbackIndex++
+    if (expressIdToNodeId.has(expressId) || unreadableGeometry.has(expressId)) continue
+    const element = ifcApi.GetLine(modelID, expressId)
+    if (!element || excludedFallbackTypes.has(element.type)) continue
+    if (aggregateContainerTypes.has(element.type)) {
       const aggregatedChildren = childrenMap.get(expressId)
       if (
         aggregatedChildren &&
@@ -2754,35 +2955,34 @@ export async function convertIfcToPascalWithReport(
       ) {
         continue
       }
-      const element = ifcApi.GetLine(modelID, expressId)
-      const parentNodeId = resolveElementParent(expressId)
-      const primitives = importedMeshPrimitivesFor(expressId)
-      if (primitives.length === 0) continue
-
-      const nodeId = nodeIdFor(expressId, 'imesh', 'imported-mesh')
-      const importedMesh = tryParse(ImportedMeshNode, 'imported mesh', {
-        object: 'node',
-        id: nodeId,
-        type: 'imported-mesh',
-        name: element.Name?.value || `${ifcTypeName} ${i + 1}`,
-        parentId: parentNodeId,
-        visible: true,
-        position: [0, 0, 0],
-        rotation: [0, 0, 0],
-        primitives,
-        metadata: buildMetadata({
-          ifcType: ifcTypeName,
-          expressID: expressId,
-          globalId: element.GlobalId?.value,
-          predefinedType: element.PredefinedType?.value,
-          objectType: element.ObjectType?.value,
-        }),
-      })
-      expressIdToNodeId.set(expressId, nodeId)
-      nodes[nodeId] = importedMesh
-      attachNodeToGraph(nodeId, parentNodeId)
-      importedMeshCount++
     }
+    const parentNodeId = resolveElementParent(expressId)
+    const primitives = importedMeshPrimitivesFor(expressId)
+    if (primitives.length === 0) continue
+
+    const nodeId = nodeIdFor(expressId, 'imesh', 'imported-mesh')
+    const importedMesh = tryParse(ImportedMeshNode, 'imported mesh', {
+      object: 'node',
+      id: nodeId,
+      type: 'imported-mesh',
+      name: element.Name?.value || `${ifcTypeName} ${fallbackIndex}`,
+      parentId: parentNodeId,
+      visible: true,
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      primitives,
+      metadata: buildMetadata({
+        ifcType: ifcTypeName,
+        expressID: expressId,
+        globalId: element.GlobalId?.value,
+        predefinedType: element.PredefinedType?.value,
+        objectType: element.ObjectType?.value,
+      }),
+    })
+    expressIdToNodeId.set(expressId, nodeId)
+    nodes[nodeId] = importedMesh
+    attachNodeToGraph(nodeId, parentNodeId)
+    importedMeshCount++
   }
 
   // Post-process: resolve levelId for all element nodes
@@ -3069,6 +3269,14 @@ export async function convertIfcToPascalWithReport(
   )
     report.properties = propertyStats
   ifcApi.CloseModel(modelID)
+
+  const { autoFurnishScene } = await import('@pascal-app/core')
+  const furnishResult = autoFurnishScene(nodes as Record<string, Record<string, unknown>>, {
+    onlyIfEmpty: true,
+  })
+  if (furnishResult.placedCount > 0) {
+    console.log('[IFC→Pascal] Auto-furnished scene:', furnishResult)
+  }
 
   progress('Building scene graph...', 95)
 

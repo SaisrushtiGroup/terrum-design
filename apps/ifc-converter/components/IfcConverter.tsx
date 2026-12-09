@@ -71,7 +71,18 @@ export default function IfcConverter() {
   }, [pascalData])
 
   const elementTypes = useMemo(() => {
-    const order = ['wall', 'slab', 'door', 'window', 'stair', 'roof', 'column', 'block', 'item']
+    const order = [
+      'wall',
+      'slab',
+      'door',
+      'window',
+      'stair',
+      'roof',
+      'column',
+      'block',
+      'item',
+      'imported-mesh',
+    ]
     return order.filter((t) => typeCounts[t])
   }, [typeCounts])
 
@@ -236,6 +247,7 @@ export default function IfcConverter() {
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (file) handleFile(file)
   }
 

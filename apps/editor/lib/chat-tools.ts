@@ -218,15 +218,16 @@ function createOperationTool(contract: AgentToolContract, operations: SceneOpera
           operations.agentSession && startOfSession(operations.agentSession.read(), before)
         if (initialSessionKeep) operations.agentSession?.keep(initialSessionKeep)
 
-        const designBrief = briefInForce(operations)
-        const gateRead =
-          designBrief?.source === 'open'
-            ? await readCatalog(before, contract.name, input, builtInCatalog)
-            : undefined
+        const rawDesignBrief = briefInForce(operations)
+        // `add_object` script authoring is unavailable on this headless chat server,
+        // so treat an `'open'` design brief as allowing built-in catalog items.
+        const designBrief =
+          rawDesignBrief?.source === 'open'
+            ? { ...rawDesignBrief, source: 'catalog' as const }
+            : rawDesignBrief
         if (designBrief !== undefined) {
           const refusal = furnishingRefusal(contract.name, input, designBrief, {
             session: operations.agentSession?.read(),
-            catalog: gateRead?.catalog,
           })
           if (refusal) {
             if (refusal.keep) operations.agentSession?.keep(refusal.keep)
@@ -255,7 +256,7 @@ function createOperationTool(contract: AgentToolContract, operations: SceneOpera
           }),
           session: operations.agentSession?.read(),
           ...(designBrief !== undefined && { designBrief }),
-          ...(gateRead ?? (await readCatalog(before, contract.name, input, builtInCatalog))),
+          ...(await readCatalog(before, contract.name, input, builtInCatalog)),
           ...(batchesObjects && {
             batchObjects: await buildBatchObjects(
               input.calls as { tool?: unknown; input?: unknown }[],

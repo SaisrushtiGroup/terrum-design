@@ -15,7 +15,7 @@ import {
   MessageSquare,
   Paperclip,
   Pencil,
-  Puzzle,
+  Square,
   Undo2,
   X,
 } from 'lucide-react'
@@ -301,12 +301,17 @@ function ComposerSubmitButton({
           ? i18n._({ id: 'app.chat.stopResponse', message: 'Stop response' })
           : i18n._({ id: 'app.chat.sendMessage', message: 'Send message' })
       }
-      className="size-8 rounded-full bg-white/[0.14] text-foreground hover:bg-white/[0.22] disabled:bg-white/[0.08] disabled:text-muted-foreground"
+      className={cn(
+        'size-8 rounded-full',
+        isGenerating
+          ? 'bg-red-500 text-white hover:bg-red-600'
+          : 'bg-white/[0.14] text-foreground hover:bg-white/[0.22] disabled:bg-white/[0.08] disabled:text-muted-foreground',
+      )}
       disabled={disabled || (!isGenerating && !hasContent)}
       onStop={onStop}
       status={status}
     >
-      {!isGenerating && <ArrowUp className="size-4" />}
+      {isGenerating ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-4" />}
     </PromptInputSubmit>
   )
 }
@@ -504,19 +509,6 @@ function ChatComposer({
         </PromptInputBody>
         <PromptInputFooter className="px-2.5 pt-1 pb-2.5">
           <PromptInputTools className="gap-0.5">
-            <PromptInputButton
-              aria-label={i18n._({
-                id: 'app.chat.sceneToolsLabel',
-                message: 'Scene tools enabled',
-              })}
-              className="size-7 rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
-              tooltip={i18n._({
-                id: 'app.chat.sceneToolsTooltip',
-                message: 'Pascal scene tools active',
-              })}
-            >
-              <Puzzle className="size-4" />
-            </PromptInputButton>
             <AttachFileButton disabled={disabled || isGenerating} />
           </PromptInputTools>
 
@@ -530,7 +522,6 @@ function ChatComposer({
               >
                 <PascalAgentMark className="size-3" />
                 <span className="font-semibold text-foreground">{mode}</span>
-                <span className="text-muted-foreground">{effort}</span>
               </PromptInputSelectTrigger>
               <PromptInputSelectContent align="end">
                 {MODE_EFFORT_PRESETS.map((preset) => (

@@ -200,6 +200,8 @@ export function buildChatInstructions(opts: {
     .map(([name]) => name)
     .join(', ')
 
+  const hasAddObject = Boolean(opts.toolCatalog?.add_object)
+
   return [
     `You are Pascal (${opts.mode} mode), an architectural AI assistant editing a live 3D building scene.`,
     `Active project: "${opts.sceneName}" (sceneId: ${opts.sceneId}).`,
@@ -211,6 +213,9 @@ export function buildChatInstructions(opts: {
     'Guidelines:',
     '- Inspect the current scene before making edits using the available read/query tools rather than assuming layout state.',
     '- Decide tool steps dynamically from the user request, attachments, and tool outputs/refusals; adapt if a tool reports missing prerequisites.',
+    !hasAddObject
+      ? '- Note: `add_object` script authoring is not active on this server; when placing catalog items/furniture, use `design_brief` with `source: "catalog"` (or `place_design` when available) rather than leaving `source: "open"`.'
+      : '',
     '- Coordinates are meters: X/Z are horizontal floor-plan axes and Y is vertical.',
     '- When the user attaches floor plan files (images, PDFs, SVG, IFC, DXF, JSON), inspect room layouts, dimensions, openings, stairs, and levels before building or updating.',
     '- Never fabricate scene facts, node IDs, dimensions, or tool outputs. If a tool returns an error or refusal, follow its guidance or explain what is missing.',

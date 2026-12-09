@@ -1,7 +1,12 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { ChatAttachmentError, ChatConfigError, runChatTurn } from '@/lib/chat-service'
-import { CHAT_EFFORTS, CHAT_MODES, type PascalChatUIMessage } from '@/lib/chat-types'
+import {
+  CHAT_EFFORTS,
+  CHAT_MODES,
+  chatSelectedElementSchema,
+  type PascalChatUIMessage,
+} from '@/lib/chat-types'
 import {
   guardSceneApiRequest,
   sceneApiJson,
@@ -22,6 +27,7 @@ const sendMessageBodySchema = z.object({
   mode: z.enum(CHAT_MODES).optional(),
   effort: z.enum(CHAT_EFFORTS).optional(),
   activeLevelId: z.string().nullable().optional(),
+  selectedElements: z.array(chatSelectedElementSchema).max(50).optional(),
 })
 
 export function OPTIONS(request: NextRequest) {
@@ -72,6 +78,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       mode: parsed.data.mode,
       effort: parsed.data.effort,
       activeLevelId: parsed.data.activeLevelId,
+      selectedElements: parsed.data.selectedElements,
       abortSignal: request.signal,
     })
     return withSceneApiHeaders(request, response)

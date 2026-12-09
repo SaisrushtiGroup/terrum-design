@@ -381,6 +381,31 @@ export interface ChatToolSession {
   dispose: () => void
 }
 
+const storeExecutionQueues = new WeakMap<object, Promise<void>>()
+
+function enqueueForStore<T>(storeKey: object, run: () => Promise<T>): Promise<T> {
+  const previous = storeExecutionQueues.get(storeKey) ?? Promise.resolve()
+  const next = previous.then(run, run)
+  storeExecutionQueues.set(
+    storeKey,
+    next.then(
+      () => undefined,
+      () => undefined,
+    ),
+  )
+  return next
+}
+
+function serializeToolCalls(tools: ToolSet, storeKey: object): ToolSet {
+  for (const registered of Object.values(tools)) {
+    const original = registered.execute
+    if (!original) continue
+    registered.execute = (input, options) =>
+      enqueueForStore(storeKey, () => Promise.resolve(original(input, options)))
+  }
+  return tools
+}
+
 export async function createChatToolSession(opts: {
   sceneId: string
   activeLevelId?: string | null
@@ -647,7 +672,7 @@ export async function createChatToolSession(opts: {
   return {
     sceneId: stored.id,
     sceneName: stored.name,
-    tools,
+    tools: serializeToolCalls(tools, opts.store),
     toolCatalog: getChatToolCatalog(),
     dispose: () => detached.dispose(),
   }

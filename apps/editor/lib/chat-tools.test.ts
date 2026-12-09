@@ -8,6 +8,7 @@ import { SqliteSceneStore } from '@pascal-app/mcp/storage'
 import { validateUIMessages } from 'ai'
 import { groupToolActivityItems, isToolFailure } from '../components/chat/chat-activity'
 import {
+  buildChatInstructions,
   ChatAttachmentError,
   mergeIncomingChatMessage,
   prepareMessagesForModel,
@@ -109,6 +110,26 @@ describe('createChatToolSession', () => {
       const events = await operations.listSceneEvents(saved.id, { afterEventId: 0 })
       expect(events.length).toBeGreaterThanOrEqual(3)
       expect(events.at(-1)?.kind).toBe('add_window')
+
+      // Parallel tool calls from one AI SDK step must serialize cleanly without SQLite transaction errors.
+      const parallelWalls = await Promise.all([
+        session.tools.add_wall!.execute!(
+          { levelId: level.id, start: [0, 1], end: [3, 1] },
+          { toolCallId: 'tc-p1', messages: [] },
+        ),
+        session.tools.add_wall!.execute!(
+          { levelId: level.id, start: [0, 2], end: [3, 2] },
+          { toolCallId: 'tc-p2', messages: [] },
+        ),
+        session.tools.add_wall!.execute!(
+          { levelId: level.id, start: [0, 3], end: [3, 3] },
+          { toolCallId: 'tc-p3', messages: [] },
+        ),
+      ])
+      for (const res of parallelWalls) {
+        expect((res as { error?: string; wallId?: string }).error).toBeUndefined()
+        expect((res as { wallId?: string }).wallId).toBeDefined()
+      }
     } finally {
       session.dispose()
     }
@@ -298,5 +319,28 @@ describe('chat activity grouping and failure detection', () => {
       metadataSchema: chatMessageMetadataSchema,
     })
     expect(validated).toHaveLength(2)
+  })
+
+  test('injects attached canvas selection context into model messages and instructions', () => {
+    const selectedElements = [{ id: 'window_900', type: 'window', name: 'Window 900' }]
+    const prepared = prepareMessagesForModel([
+      {
+        id: 'u-sel',
+        role: 'user',
+        metadata: { selectedElements },
+        parts: [{ type: 'text', text: 'Make this wider' }],
+      },
+    ])
+    expect((prepared[0]?.parts[0] as { text?: string })?.text).toContain(
+      '[Attached canvas selection: Window 900 (id: window_900, type: window)]',
+    )
+
+    const instructions = buildChatInstructions({
+      sceneId: 's1',
+      sceneName: 'Test',
+      mode: 'Architect',
+      selectedElements,
+    })
+    expect(instructions).toContain('Window 900 (id: window_900, type: window)')
   })
 })

@@ -1,8 +1,10 @@
 'use client'
 
 import { Chat, useChat } from '@ai-sdk/react'
-import { usePascalI18n } from '@pascal-app/core'
+import { usePascalI18n, useScene } from '@pascal-app/core'
+import { useEditor } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
+import { nodeDisplayLabel, zoneLabel } from '@pascal-app/viewer/ui'
 import { DefaultChatTransport, isToolUIPart } from 'ai'
 import {
   AlertCircle,
@@ -15,6 +17,7 @@ import {
   Pencil,
   Puzzle,
   Undo2,
+  X,
 } from 'lucide-react'
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -58,6 +61,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import {
   type ChatEffort,
   type ChatMode,
+  type ChatSelectedElement,
   type ChatThreadMeta,
   type ChatToolMetadata,
   DEFAULT_CHAT_EFFORT,
@@ -139,26 +143,118 @@ function ContextUsageRing({ progress = 0.2 }: { progress?: number }) {
   )
 }
 
-function PromptAttachmentsBar() {
-  const attachments = usePromptInputAttachments()
-  if (attachments.files.length === 0) return null
+function formatNodeTypeLabel(type: string): string {
+  const readable = type.replace(/[_-]+/g, ' ').trim()
+  if (!readable) return type
+  return readable.charAt(0).toUpperCase() + readable.slice(1)
+}
+
+function useCanvasSelectionElements(): ChatSelectedElement[] {
+  const i18n = usePascalI18n()
+  const selectedIds = useViewer((s) => s.selection.selectedIds)
+  const zoneId = useViewer((s) => s.selection.zoneId)
+  const editorRoomZoneId = useEditor((s) => s.room?.zoneId ?? null)
+  const nodes = useScene((s) => s.nodes)
+
+  return useMemo(() => {
+    const ids = [
+      ...(editorRoomZoneId ? [editorRoomZoneId] : []),
+      ...(zoneId ? [zoneId] : []),
+      ...selectedIds,
+    ]
+    const seen = new Set<string>()
+    const result: ChatSelectedElement[] = []
+    for (const id of ids) {
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      const node = nodes[id as keyof typeof nodes]
+      if (!node) continue
+      const label =
+        node.type === 'zone'
+          ? zoneLabel(node, i18n)
+          : nodeDisplayLabel(node) || formatNodeTypeLabel(node.type)
+      result.push({
+        id: node.id,
+        type: node.type,
+        name: label,
+      })
+    }
+    return result
+  }, [editorRoomZoneId, i18n, nodes, selectedIds, zoneId])
+}
+
+function SelectedElementPills({
+  elements,
+  onDismiss,
+}: {
+  elements: readonly ChatSelectedElement[]
+  onDismiss?: (id: string) => void
+}) {
+  const i18n = usePascalI18n()
+  if (elements.length === 0) return null
 
   return (
-    <PromptInputHeader className="px-3 pt-2.5 pb-0">
-      <Attachments variant="inline">
-        {attachments.files.map((file) => (
-          <Attachment
-            className="border-white/[0.1] bg-white/[0.04] text-xs"
-            data={file}
-            key={file.id}
-            onRemove={() => attachments.remove(file.id)}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {elements.map((element) => {
+        const label = element.name?.trim() || formatNodeTypeLabel(element.type ?? element.id)
+        return (
+          <span
+            className="group/pill inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#222226] px-2.5 py-1 font-medium text-foreground text-xs"
+            key={element.id}
+            title={element.type ? `${label} (${element.type})` : label}
           >
-            <AttachmentPreview />
-            <AttachmentInfo />
-            <AttachmentRemove />
-          </Attachment>
-        ))}
-      </Attachments>
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-sky-500" />
+            <span className="truncate">{label}</span>
+            {onDismiss && (
+              <button
+                aria-label={i18n._({
+                  id: 'app.chat.removeSelectedElement',
+                  message: 'Detach {name}',
+                  values: { name: label },
+                })}
+                className="ml-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-70 transition-opacity hover:bg-white/[0.1] hover:text-foreground hover:opacity-100"
+                onClick={() => onDismiss(element.id)}
+                type="button"
+              >
+                <X className="size-2.5" />
+              </button>
+            )}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+function PromptAttachmentsBar({
+  selectedElements,
+  onDismissElement,
+}: {
+  selectedElements: readonly ChatSelectedElement[]
+  onDismissElement?: (id: string) => void
+}) {
+  const attachments = usePromptInputAttachments()
+  if (attachments.files.length === 0 && selectedElements.length === 0) return null
+
+  return (
+    <PromptInputHeader className="flex-col items-start gap-2 px-3 pt-2.5 pb-0">
+      <SelectedElementPills elements={selectedElements} onDismiss={onDismissElement} />
+      {attachments.files.length > 0 && (
+        <Attachments variant="inline">
+          {attachments.files.map((file) => (
+            <Attachment
+              className="border-white/[0.1] bg-white/[0.04] text-xs"
+              data={file}
+              key={file.id}
+              onRemove={() => attachments.remove(file.id)}
+            >
+              <AttachmentPreview />
+              <AttachmentInfo />
+              <AttachmentRemove />
+            </Attachment>
+          ))}
+        </Attachments>
+      )}
     </PromptInputHeader>
   )
 }
@@ -353,7 +449,10 @@ function ChatComposer({
   mode: ChatMode
   effort: ChatEffort
   onPresetChange: (presetId: string) => void
-  onSubmit: (message: PromptInputMessage) => void | Promise<void>
+  onSubmit: (
+    message: PromptInputMessage,
+    selectedElements: ChatSelectedElement[],
+  ) => void | Promise<void>
   onStop?: () => void
   status?: 'ready' | 'submitted' | 'streaming' | 'error'
   progress: number
@@ -362,6 +461,19 @@ function ChatComposer({
   const i18n = usePascalI18n()
   const isGenerating = status === 'submitted' || status === 'streaming'
   const presetId = presetIdFor(mode, effort)
+  const canvasSelection = useCanvasSelectionElements()
+  const [dismissedIds, setDismissedIds] = useState<string[]>([])
+  const selectionSignature = canvasSelection.map((el) => el.id).join(',')
+
+  useEffect(() => {
+    void selectionSignature
+    setDismissedIds([])
+  }, [selectionSignature])
+
+  const activeSelectedElements = useMemo(
+    () => canvasSelection.filter((el) => !dismissedIds.includes(el.id)),
+    [canvasSelection, dismissedIds],
+  )
 
   return (
     <div className="shrink-0 px-3 pt-1 pb-3">
@@ -370,9 +482,14 @@ function ChatComposer({
         className="[&_[data-slot=input-group]]:rounded-2xl [&_[data-slot=input-group]]:border-white/[0.1] [&_[data-slot=input-group]]:bg-[#161618] [&_[data-slot=input-group]]:shadow-lg [&_[data-slot=input-group]]:has-[[data-slot=input-group-control]:focus-visible]:border-white/[0.18] [&_[data-slot=input-group]]:has-[[data-slot=input-group-control]:focus-visible]:ring-0"
         globalDrop
         multiple
-        onSubmit={onSubmit}
+        onSubmit={(msg) => onSubmit(msg, activeSelectedElements)}
       >
-        <PromptAttachmentsBar />
+        <PromptAttachmentsBar
+          onDismissElement={(id) =>
+            setDismissedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+          }
+          selectedElements={activeSelectedElements}
+        />
         <PromptInputBody>
           <PromptInputTextarea
             className="max-h-36 min-h-[52px] resize-none px-3.5 pt-3 pb-1 text-[13.5px] placeholder:text-muted-foreground/75"
@@ -634,6 +751,7 @@ function UserMessageBlock({ message }: { message: PascalChatUIMessage }) {
   const fileParts = message.parts.filter(
     (part): part is Extract<typeof part, { type: 'file' }> => part.type === 'file',
   )
+  const selectedElements = message.metadata?.selectedElements ?? []
   const text = message.parts
     .filter((part): part is Extract<typeof part, { type: 'text' }> => part.type === 'text')
     .map((part) => part.text)
@@ -642,6 +760,11 @@ function UserMessageBlock({ message }: { message: PascalChatUIMessage }) {
   return (
     <Message from="user">
       <MessageContent className="text-[13.5px] text-foreground leading-relaxed group-[.is-user]:rounded-2xl group-[.is-user]:bg-[#27272a] group-[.is-user]:px-4 group-[.is-user]:py-3">
+        {selectedElements.length > 0 && (
+          <div className="mb-1.5">
+            <SelectedElementPills elements={selectedElements} />
+          </div>
+        )}
         {fileParts.length > 0 && (
           <Attachments className="mb-1.5" variant="inline">
             {fileParts.map((file, index) => (
@@ -722,13 +845,14 @@ function ActiveChatThreadView({
   const isGenerating = status === 'submitted' || status === 'streaming'
 
   const handleSubmit = useCallback(
-    (message: PromptInputMessage) => {
+    (message: PromptInputMessage, selectedElements: ChatSelectedElement[]) => {
       const hasText = message.text.trim().length > 0
       const hasFiles = message.files.length > 0
       if (!hasText && !hasFiles) return
       void sendMessage({
         text: hasText ? message.text.trim() : attachmentFallbackText,
         ...(hasFiles ? { files: message.files } : {}),
+        ...(selectedElements.length > 0 ? { metadata: { selectedElements } } : {}),
       })
       setDraft('')
     },
@@ -754,20 +878,21 @@ function ActiveChatThreadView({
           {messages.length === 0 ? (
             <ChatEmptyState />
           ) : (
-            messages.map((message, index) =>
-              message.role === 'user' ? (
-                <UserMessageBlock key={message.id} message={message} />
+            messages.map((message, index) => {
+              const messageKey = message.id || `${message.role}-${index}`
+              return message.role === 'user' ? (
+                <UserMessageBlock key={messageKey} message={message} />
               ) : (
                 <AssistantMessageBlock
                   isLastAssistant={index === lastAssistantIndex}
                   isStreaming={isGenerating}
-                  key={message.id}
+                  key={messageKey}
                   message={message}
                   onRegenerate={() => void regenerate()}
                   toolCatalog={toolCatalog}
                 />
-              ),
-            )
+              )
+            })
           )}
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-destructive text-xs">
@@ -803,7 +928,12 @@ function DraftChatThreadView({
   onStartThread,
   startError,
 }: {
-  onStartThread: (message: PromptInputMessage, mode: ChatMode, effort: ChatEffort) => Promise<void>
+  onStartThread: (
+    message: PromptInputMessage,
+    mode: ChatMode,
+    effort: ChatEffort,
+    selectedElements: ChatSelectedElement[],
+  ) => Promise<void>
   startError: string | null
 }) {
   const i18n = usePascalI18n()
@@ -815,13 +945,13 @@ function DraftChatThreadView({
   const selectedPreset = parsePresetId(presetId)
 
   const handleSubmit = useCallback(
-    async (message: PromptInputMessage) => {
+    async (message: PromptInputMessage, selectedElements: ChatSelectedElement[]) => {
       const hasText = message.text.trim().length > 0
       const hasFiles = message.files.length > 0
       if ((!hasText && !hasFiles) || isCreating) return
       setIsCreating(true)
       try {
-        await onStartThread(message, selectedPreset.mode, selectedPreset.effort)
+        await onStartThread(message, selectedPreset.mode, selectedPreset.effort, selectedElements)
       } finally {
         setIsCreating(false)
       }
@@ -911,15 +1041,21 @@ export function ChatPanel() {
         messages: initialMessages,
         transport: new DefaultChatTransport<PascalChatUIMessage>({
           api: `/api/scenes/${encodeURIComponent(sceneId)}/chats/${encodeURIComponent(threadId)}/messages`,
-          prepareSendMessagesRequest: ({ messages, trigger }) => ({
-            body: {
-              trigger,
-              message: messages[messages.length - 1],
-              mode: entry.preset.mode,
-              effort: entry.preset.effort,
-              activeLevelId: useViewer.getState().selection.levelId ?? null,
-            },
-          }),
+          prepareSendMessagesRequest: ({ messages, trigger }) => {
+            const lastMessage = messages[messages.length - 1]
+            return {
+              body: {
+                trigger,
+                message: lastMessage,
+                mode: entry.preset.mode,
+                effort: entry.preset.effort,
+                activeLevelId: useViewer.getState().selection.levelId ?? null,
+                ...(lastMessage?.metadata?.selectedElements?.length
+                  ? { selectedElements: lastMessage.metadata.selectedElements }
+                  : {}),
+              },
+            }
+          },
         }),
         onFinish: ({ messages: finishedMessages }) => {
           callbacksRef.current.setActiveMessagesForThread(threadId, finishedMessages)
@@ -939,7 +1075,12 @@ export function ChatPanel() {
   })
 
   const handleStartThread = useCallback(
-    async (message: PromptInputMessage, mode: ChatMode, effort: ChatEffort) => {
+    async (
+      message: PromptInputMessage,
+      mode: ChatMode,
+      effort: ChatEffort,
+      selectedElements: ChatSelectedElement[],
+    ) => {
       setStartError(null)
       const firstTitle = message.text.trim() || message.files[0]?.filename || DEFAULT_THREAD_TITLE
       const created = await createThread({ title: firstTitle.slice(0, 80), mode, effort })
@@ -958,6 +1099,7 @@ export function ChatPanel() {
       void entry.chat.sendMessage({
         text: message.text.trim() || attachmentFallbackText,
         ...(hasFiles ? { files: message.files } : {}),
+        ...(selectedElements.length > 0 ? { metadata: { selectedElements } } : {}),
       })
     },
     [attachmentFallbackText, createThread, getOrCreateChatEntry, i18n],

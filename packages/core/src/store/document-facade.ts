@@ -57,6 +57,10 @@ export type DocumentSceneStore = UseBoundStore<StoreApi<SceneState>> & {
   transaction<T>(run: () => T, meta?: CommitMeta & { publish?: boolean }): T
   amendHistory<T>(run: () => T): T
 }
+// Alias `useStore` so React Fast Refresh does not wrap the Zustand store factory
+// function inside `createDocumentFacade` with `$RefreshSig$`.
+const readStoreHook = useStore
+
 const documentKeys = [
   'nodes',
   'rootNodeIds',
@@ -435,7 +439,7 @@ export function createDocumentFacade(
     },
   }
   const store = Object.assign(
-    ((selector = (value: SceneState) => value) => useStore(api, selector)) as UseBoundStore<
+    ((selector = (value: SceneState) => value) => readStoreHook(api, selector)) as UseBoundStore<
       StoreApi<SceneState>
     >,
     api,

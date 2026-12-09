@@ -21,6 +21,14 @@ export const EFFORT_CONFIG: Record<
   High: { reasoningEffort: 'high', maxSteps: 35 },
 }
 
+export const chatSelectedElementSchema = z.object({
+  id: z.string().min(1),
+  type: z.string().optional(),
+  name: z.string().optional(),
+})
+
+export type ChatSelectedElement = z.infer<typeof chatSelectedElementSchema>
+
 export const chatMessageMetadataSchema = z
   .object({
     mode: z.enum(CHAT_MODES).optional(),
@@ -31,6 +39,7 @@ export const chatMessageMetadataSchema = z
     totalTokens: z.number().optional(),
     finishReason: z.string().optional(),
     status: z.enum(['streaming', 'complete', 'stopped', 'error']).optional(),
+    selectedElements: z.array(chatSelectedElementSchema).optional(),
   })
   .optional()
 

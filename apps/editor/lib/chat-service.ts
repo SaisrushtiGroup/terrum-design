@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createOpenAI } from '@ai-sdk/openai'
 import {
   convertToModelMessages,
@@ -15,6 +16,7 @@ import {
   type ChatEffort,
   type ChatMessageMetadata,
   type ChatMode,
+  type ChatSelectedElement,
   type ChatToolMetadata,
   chatMessageMetadataSchema,
   DEFAULT_CHAT_EFFORT,
@@ -125,10 +127,27 @@ export function validateAttachmentParts(messages: PascalChatUIMessage[]): void {
  * - Text-based CAD/plan formats (SVG, IFC, DXF, JSON, TXT, CSV) are decoded into structured text blocks
  *   so the model can inspect their geometry/metadata without unsupported-MIME rejection.
  */
+function formatSelectedElementsSummary(elements: readonly ChatSelectedElement[]): string {
+  return elements
+    .map((el) => {
+      const label = el.name?.trim() || el.type?.trim() || el.id
+      const details = [`id: ${el.id}`, ...(el.type ? [`type: ${el.type}`] : [])].join(', ')
+      return `${label} (${details})`
+    })
+    .join('; ')
+}
+
 export function prepareMessagesForModel(messages: PascalChatUIMessage[]): PascalChatUIMessage[] {
   return messages.map((message) => {
     if (message.role !== 'user') return message
     const nextParts: PascalChatUIMessage['parts'] = []
+    const selected = message.metadata?.selectedElements
+    if (selected && selected.length > 0) {
+      nextParts.push({
+        type: 'text',
+        text: `[Attached canvas selection: ${formatSelectedElementsSummary(selected)}]`,
+      })
+    }
 
     for (const part of message.parts) {
       if (part.type !== 'file') {
@@ -168,6 +187,7 @@ export function buildChatInstructions(opts: {
   sceneName: string
   mode: ChatMode
   activeLevelId?: string | null
+  selectedElements?: readonly ChatSelectedElement[]
   toolCatalog?: Record<string, ChatToolMetadata>
 }): string {
   const entries = Object.entries(opts.toolCatalog ?? {})
@@ -184,6 +204,9 @@ export function buildChatInstructions(opts: {
     `You are Pascal (${opts.mode} mode), an architectural AI assistant editing a live 3D building scene.`,
     `Active project: "${opts.sceneName}" (sceneId: ${opts.sceneId}).`,
     opts.activeLevelId ? `Current active floor levelId: ${opts.activeLevelId}.` : '',
+    opts.selectedElements && opts.selectedElements.length > 0
+      ? `Currently selected canvas element(s): ${formatSelectedElementsSummary(opts.selectedElements)}. Treat the user's request as targeting these selected element(s) unless they specify otherwise, and inspect them first with get_node when details are needed.`
+      : '',
     '',
     'Guidelines:',
     '- Inspect the current scene before making edits using the available read/query tools rather than assuming layout state.',
@@ -219,6 +242,7 @@ export async function runChatTurn(opts: {
   mode?: ChatMode
   effort?: ChatEffort
   activeLevelId?: string | null
+  selectedElements?: readonly ChatSelectedElement[]
   abortSignal: AbortSignal
 }): Promise<Response> {
   const apiKey = process.env.OPENAI_API_KEY?.trim()
@@ -284,6 +308,10 @@ export async function runChatTurn(opts: {
         sceneName: toolSession.sceneName,
         mode,
         activeLevelId: opts.activeLevelId,
+        selectedElements:
+          opts.selectedElements && opts.selectedElements.length > 0
+            ? opts.selectedElements
+            : opts.incomingMessage.metadata?.selectedElements,
         toolCatalog: toolSession.toolCatalog,
       }),
       messages: modelMessages,
@@ -303,6 +331,7 @@ export async function runChatTurn(opts: {
         stream: result.stream,
         tools: toolSession.tools,
         originalMessages: validatedMessages,
+        generateMessageId: () => `msg_${randomUUID()}`,
         sendReasoning: true,
         onError: (error) => {
           streamErrored = true

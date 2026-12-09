@@ -232,6 +232,10 @@ msgid "app.chat.multiStepsLabel"
 msgstr "{count} steps"
 
 #: apps/editor/components/chat/chat-panel.tsx
+msgid "app.chat.removeSelectedElement"
+msgstr "Detach {name}"
+
+#: apps/editor/components/chat/chat-panel.tsx
 msgid "app.chat.renameThread"
 msgstr "Rename chat"
 

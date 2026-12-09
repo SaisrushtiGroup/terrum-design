@@ -267,6 +267,7 @@ msgid "app.buildTab.verticalSlats"
 msgstr "Вертикальные рейки"
 
 # English: "Activity"
+# Source-Hash: 8df2926035af0f1c
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy
@@ -329,9 +330,9 @@ msgstr "Скопировано"
 msgid "app.chat.copyResponse"
 msgstr "Копировать ответ"
 
-# English: "Unable to start chat. Save the project first and try again."
 # Source-Hash: 70939581c70a6ff1
 # Review: required
+# English: "Unable to start chat. Save the project first and try again."
 #: apps/editor/components/chat/chat-panel.tsx
 #, fuzzy
 msgid "app.chat.createThreadFailed"
@@ -394,6 +395,7 @@ msgid "app.chat.failedStepsCount"
 msgstr "· {count} с ошибкой"
 
 # English: "{count} failed"
+# Source-Hash: 15d9dd5205c55640
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy
@@ -417,11 +419,19 @@ msgid "app.chat.modeAndEffort"
 msgstr "Режим и глубина"
 
 # English: "{count} steps"
+# Source-Hash: 18034ca63ccd556a
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy
 msgid "app.chat.multiStepsLabel"
 msgstr "шагов: {count}"
+
+# English: "Detach {name}"
+# Review: required
+#: apps/editor/components/chat/chat-panel.tsx
+#, fuzzy
+msgid "app.chat.removeSelectedElement"
+msgstr "Убрать {name}"
 
 # Source-Hash: e706626cd4d54da8
 # Review: required
@@ -472,6 +482,7 @@ msgid "app.chat.sendMessage"
 msgstr "Отправить сообщение"
 
 # English: "1 step"
+# Source-Hash: bbe4cdc42ca3f457
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy
@@ -479,6 +490,7 @@ msgid "app.chat.singleStepLabel"
 msgstr "1 шаг"
 
 # English: "Failed"
+# Source-Hash: a4364c1ff0695334
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy
@@ -518,6 +530,7 @@ msgid "app.chat.tokensCount"
 msgstr "{count} ток."
 
 # English: "Parameters"
+# Source-Hash: 373b929318436fe3
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy
@@ -525,6 +538,7 @@ msgid "app.chat.toolInputLabel"
 msgstr "Параметры"
 
 # English: "Result"
+# Source-Hash: 37d8a40483ed487e
 # Review: required
 #: apps/editor/components/chat/chat-activity.tsx
 #, fuzzy

@@ -183,6 +183,200 @@ describe('createChatToolSession', () => {
       session.dispose()
     }
   })
+
+  test('inspect_dxf queries attached DXFs by layer and entityType and reports when none is attached', async () => {
+    const store = makeSceneStore()
+    const operations = createSceneOperations({ store })
+
+    const saved = await operations.saveScene({
+      id: 'scene-dxf-1',
+      name: 'DXF Scene',
+      graph: { nodes: {}, rootNodeIds: [] } as never,
+    })
+
+    const noDxfSession = await createChatToolSession({
+      sceneId: saved.id,
+      store,
+      operations,
+    })
+    expect(noDxfSession).not.toBeNull()
+    if (!noDxfSession) return
+    try {
+      const missing = (await noDxfSession.tools.inspect_dxf!.execute!(
+        {},
+        { toolCallId: 'tc-dxf-none', messages: [] },
+      )) as { code?: string }
+      expect(missing.code).toBe('no_dxf_attached')
+    } finally {
+      noDxfSession.dispose()
+    }
+
+    const sampleDxf = [
+      '  0\nSECTION\n  2\nHEADER\n  9\n$INSUNITS\n 70\n4\n  0\nENDSEC',
+      '  0\nSECTION\n  2\nENTITIES',
+      '  0\nLINE\n  8\nA-WALL\n 10\n0\n 20\n0\n 11\n4000\n 21\n0',
+      '  0\nINSERT\n  8\nA-DOOR\n  2\nDOOR_900\n 10\n2000\n 20\n0\n 41\n1\n 42\n1\n 50\n0',
+      '  0\nENDSEC\n  0\nEOF',
+    ].join('\n')
+
+    const dxfSession = await createChatToolSession({
+      sceneId: saved.id,
+      dxfAttachments: [{ filename: 'plan.dxf', source: sampleDxf }],
+      store,
+      operations,
+    })
+    expect(dxfSession).not.toBeNull()
+    if (!dxfSession) return
+    try {
+      const overview = (await dxfSession.tools.inspect_dxf!.execute!(
+        { overviewOnly: true },
+        { toolCallId: 'tc-dxf-overview', messages: [] },
+      )) as { layerCounts?: Record<string, Record<string, number>>; units?: string }
+      expect(overview.units).toBe('millimeters')
+      expect(overview.layerCounts?.['A-WALL']).toEqual({ lines: 1 })
+      expect(overview.layerCounts?.['A-DOOR']).toEqual({ inserts: 1 })
+
+      const doors = (await dxfSession.tools.inspect_dxf!.execute!(
+        { layers: ['A-DOOR'], entityTypes: ['insert'] },
+        { toolCallId: 'tc-dxf-doors', messages: [] },
+      )) as { layers?: Record<string, { inserts?: Array<{ name: string }> }> }
+      expect(Object.keys(doors.layers ?? {})).toEqual(['A-DOOR'])
+      expect(doors.layers?.['A-DOOR']?.inserts?.[0]?.name).toBe('DOOR_900')
+    } finally {
+      dxfSession.dispose()
+    }
+  })
+
+  test('places catalog furniture via place_in_room and furnish_room without design_brief blocks', async () => {
+    const store = makeSceneStore()
+    const operations = createSceneOperations({ store })
+
+    const level = LevelNode.parse({
+      id: 'level_ground',
+      parentId: 'building_main',
+      level: 0,
+      height: 2.8,
+    })
+    const building = BuildingNode.parse({ id: 'building_main', children: [level.id] })
+    const site = SiteNode.parse({ id: 'site_main', children: [building.id] })
+
+    const saved = await operations.saveScene({
+      id: 'scene-furnish-1',
+      name: 'Furnish Test',
+      graph: {
+        nodes: {
+          [site.id]: site,
+          [building.id]: building,
+          [level.id]: level,
+        },
+        rootNodeIds: [site.id],
+      } as never,
+    })
+
+    const session = await createChatToolSession({
+      sceneId: saved.id,
+      activeLevelId: level.id,
+      store,
+      operations,
+    })
+    expect(session).not.toBeNull()
+    if (!session) return
+
+    try {
+      const livingRoom = (await session.tools.create_room!.execute!(
+        {
+          levelId: level.id,
+          name: 'Living Room',
+          polygon: [
+            [0, 0],
+            [5, 0],
+            [5, 4],
+            [0, 4],
+          ],
+        },
+        { toolCallId: 'tc-living', messages: [] },
+      )) as { zoneId?: string; error?: string }
+      expect(livingRoom.error).toBeUndefined()
+      expect(livingRoom.zoneId).toBeDefined()
+
+      // Even without calling design_brief first, placing a catalog sofa must succeed.
+      const sofa = (await session.tools.place_in_room!.execute!(
+        { zoneId: livingRoom.zoneId!, assetId: 'sofa' },
+        { toolCallId: 'tc-sofa', messages: [] },
+      )) as { itemId?: string; error?: string; code?: string }
+      expect(sofa.error).toBeUndefined()
+      expect(sofa.itemId).toBeDefined()
+
+      // Calling design_brief with source: 'open' must not mark furnish_room as closed.
+      const brief = (await session.tools.design_brief!.execute!(
+        {
+          axes: {
+            action: { kind: 'bounded', quote: 'add furniture', reading: 'Furnish rooms' },
+            style: {
+              kind: 'open',
+              design: 'Modern residential interior with warm neutral tones and clean lines',
+            },
+            size: {
+              kind: 'open',
+              design: 'Proportional to each room footprint with clear walkways',
+            },
+            pieces: {
+              kind: 'open',
+              design: 'Standard bedroom and living room furniture set from catalog',
+            },
+            openings: { kind: 'open', design: 'Keep existing doors and windows unobstructed' },
+            materials: {
+              kind: 'open',
+              design: 'Warm oak wood and neutral woven fabric upholstery',
+            },
+            dressing: {
+              kind: 'bounded',
+              quote: 'furniture only',
+              reading: 'Only catalog furniture',
+            },
+          },
+          source: 'open',
+          vision: 'Furnish the rooms with suitable furniture.',
+          beyond: {
+            textiles: { none: 'not requested' },
+            light: { none: 'not requested' },
+            windows: { none: 'not requested' },
+            walls: { none: 'not requested' },
+            floor: { none: 'not requested' },
+            plants: { none: 'not requested' },
+            objects: { none: 'not requested' },
+            smallFurniture: { none: 'not requested' },
+          },
+        },
+        { toolCallId: 'tc-brief', messages: [] },
+      )) as { closed?: string[]; error?: string }
+      expect(brief.error).toBeUndefined()
+      expect(brief.closed).toEqual([])
+
+      const bedroom = (await session.tools.create_room!.execute!(
+        {
+          levelId: level.id,
+          name: 'Bedroom',
+          polygon: [
+            [5, 0],
+            [9, 0],
+            [9, 4],
+            [5, 4],
+          ],
+        },
+        { toolCallId: 'tc-bed-room', messages: [] },
+      )) as { zoneId?: string }
+
+      const furnished = (await session.tools.furnish_room!.execute!(
+        { zoneId: bedroom.zoneId!, roomType: 'bedroom' },
+        { toolCallId: 'tc-furnish', messages: [] },
+      )) as { placedCount?: number; itemIds?: string[]; error?: string }
+      expect(furnished.error).toBeUndefined()
+      expect(furnished.itemIds?.length ?? 0).toBeGreaterThan(0)
+    } finally {
+      session.dispose()
+    }
+  })
 })
 
 describe('floor plan attachment normalization', () => {
@@ -228,6 +422,96 @@ describe('floor plan attachment normalization', () => {
     expect(parts[3]).toMatchObject({ type: 'text' })
     expect((parts[3] as { text: string }).text).toContain('plan.svg')
     expect((parts[3] as { text: string }).text).toContain('<svg>')
+  })
+
+  test('extracts structured DXF floor plan geometry past 48k header boilerplate', () => {
+    const padding = Array.from(
+      { length: 1400 },
+      (_, i) => `  0\nLAYER\n  2\nPAD_${i}\n 70\n0\n 62\n7\n  6\nCONTINUOUS`,
+    ).join('\n')
+    const dxf = [
+      '  0',
+      'SECTION',
+      '  2',
+      'HEADER',
+      '  9',
+      '$INSUNITS',
+      ' 70',
+      '4',
+      '  0',
+      'ENDSEC',
+      '  0',
+      'SECTION',
+      '  2',
+      'TABLES',
+      '  0',
+      'TABLE',
+      '  2',
+      'LAYER',
+      padding,
+      '  0',
+      'ENDTAB',
+      '  0',
+      'ENDSEC',
+      '  0',
+      'SECTION',
+      '  2',
+      'ENTITIES',
+      '  0',
+      'LINE',
+      '  8',
+      'A-WALL',
+      ' 10',
+      '1000',
+      ' 20',
+      '1000',
+      ' 11',
+      '5000',
+      ' 21',
+      '1000',
+      '  0',
+      'TEXT',
+      '  8',
+      'ROOM-LABEL',
+      ' 10',
+      '3000',
+      ' 20',
+      '2500',
+      '  1',
+      'Bedroom 1',
+      '  0',
+      'ENDSEC',
+      '  0',
+      'EOF',
+    ].join('\n')
+
+    expect(dxf.length).toBeGreaterThan(48_000)
+
+    const dxfBase64 = Buffer.from(dxf, 'utf8').toString('base64')
+    const messages: PascalChatUIMessage[] = [
+      {
+        id: 'u-dxf',
+        role: 'user',
+        parts: [
+          { type: 'text', text: 'Create floor plan from this DXF' },
+          {
+            type: 'file',
+            filename: '3bhk.dxf',
+            mediaType: 'application/octet-stream',
+            url: `data:application/octet-stream;base64,${dxfBase64}`,
+          },
+        ],
+      },
+    ]
+
+    validateAttachmentParts(messages)
+    const prepared = prepareMessagesForModel(messages)
+    const dxfPart = prepared[0]?.parts[1] as { type: string; text: string }
+    expect(dxfPart.type).toBe('text')
+    expect(dxfPart.text).toContain('"units":"millimeters"')
+    expect(dxfPart.text).toContain('"A-WALL"')
+    expect(dxfPart.text).toContain('[[0,1.5],[4,1.5]]')
+    expect(dxfPart.text).toContain('Bedroom 1')
   })
 
   test('rejects non-data URLs in attachments', () => {

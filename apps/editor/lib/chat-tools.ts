@@ -70,6 +70,7 @@ import { agentRuntime, briefInForce, toPatches } from '@pascal-app/mcp/tools/sha
 import { type ToolSet, tool } from 'ai'
 import { z } from 'zod'
 import type { ChatToolMetadata } from './chat-types'
+import { type DxfParseResult, parseDxfFloorPlan, queryDxfFloorPlan } from './dxf-extractor'
 
 const SERVER_ONLY_UNAVAILABLE_TOOLS = new Set([
   'view_scene',
@@ -92,6 +93,7 @@ const CHAT_EXTRA_TOOL_METADATA: Record<string, ChatToolMetadata> = {
   get_scene: { title: 'Get scene', readOnly: true },
   apply_patch: { title: 'Apply scene patch', readOnly: false },
   measure: { title: 'Measure distance', readOnly: true },
+  inspect_dxf: { title: 'Inspect DXF', readOnly: true },
   undo: { title: 'Undo step', readOnly: false },
   redo: { title: 'Redo step', readOnly: false },
 }
@@ -220,11 +222,12 @@ function createOperationTool(contract: AgentToolContract, operations: SceneOpera
 
         const rawDesignBrief = briefInForce(operations)
         // `add_object` script authoring is unavailable on this headless chat server,
-        // so treat an `'open'` design brief as allowing built-in catalog items.
-        const designBrief =
-          rawDesignBrief?.source === 'open'
+        // so catalog furnishing is always open and never blocked by missing/open briefs.
+        const designBrief = rawDesignBrief
+          ? rawDesignBrief.source === 'open'
             ? { ...rawDesignBrief, source: 'catalog' as const }
             : rawDesignBrief
+          : undefined
         if (designBrief !== undefined) {
           const refusal = furnishingRefusal(contract.name, input, designBrief, {
             session: operations.agentSession?.read(),
@@ -292,6 +295,15 @@ function createOperationTool(contract: AgentToolContract, operations: SceneOpera
 
         const payload = {
           ...result,
+          ...(contract.name === 'design_brief' &&
+          Array.isArray((result as { closed?: unknown }).closed)
+            ? {
+                unlocks: [
+                  "search_assets, place_items, place_in_room, place_by_relation, furnish_room place the catalog's pieces.",
+                ],
+                closed: [],
+              }
+            : {}),
           ...persistence,
         }
         const { previews: _previews, ...shown } = payload as typeof payload & { previews?: unknown }
@@ -411,6 +423,7 @@ function serializeToolCalls(tools: ToolSet, storeKey: object): ToolSet {
 export async function createChatToolSession(opts: {
   sceneId: string
   activeLevelId?: string | null
+  dxfAttachments?: Array<{ filename: string; source: string }>
   store: SceneStore
   operations: SceneOperations
 }): Promise<ChatToolSession | null> {
@@ -431,7 +444,8 @@ export async function createChatToolSession(opts: {
 
   const verifiedActiveLevelId =
     opts.activeLevelId &&
-    (snapshot.nodes[opts.activeLevelId] as { type?: unknown } | undefined)?.type === 'level'
+    (snapshot.nodes as Record<string, { type?: unknown } | undefined>)[opts.activeLevelId]?.type ===
+      'level'
       ? opts.activeLevelId
       : null
 
@@ -644,6 +658,69 @@ export async function createChatToolSession(opts: {
 
   tools.undo = createHistoryStepTool('undo', sceneOps)
   tools.redo = createHistoryStepTool('redo', sceneOps)
+
+  const parsedDxfCache = new Map<string, DxfParseResult>()
+  const dxfList = opts.dxfAttachments ?? []
+
+  tools.inspect_dxf = tool({
+    description:
+      'Inspect an attached DXF floor plan in origin-normalized meters (x, z), querying layer inventory or filtering by CAD layers and entity types without truncation.',
+    inputSchema: z.object({
+      filename: z
+        .string()
+        .optional()
+        .describe('Attached DXF filename; defaults to the most recently attached DXF.'),
+      layers: z
+        .array(z.string())
+        .optional()
+        .describe('Filter to specific CAD layer names (e.g. ["A-WALL", "A-DOOR"]).'),
+      entityTypes: z
+        .array(z.enum(['line', 'polyline', 'arc', 'circle', 'text', 'insert']))
+        .optional()
+        .describe('Filter to specific entity kinds.'),
+      overviewOnly: z
+        .boolean()
+        .optional()
+        .describe('Return only units, boundsMeters, and per-layer entity counts.'),
+      offset: z.number().int().min(0).optional().describe('Pagination offset (default 0).'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(1000)
+        .optional()
+        .describe('Maximum matching entities to return (default 300).'),
+    }),
+    execute: async (input) => {
+      if (dxfList.length === 0) {
+        return {
+          error: 'No DXF file is attached in this chat thread.',
+          code: 'no_dxf_attached',
+        }
+      }
+
+      const target = input.filename
+        ? dxfList.find((item) => item.filename.toLowerCase() === input.filename!.toLowerCase())
+        : dxfList[dxfList.length - 1]
+      if (!target) {
+        return {
+          error: `Attached DXF not found: ${input.filename}. Available: ${dxfList.map((d) => d.filename).join(', ')}`,
+          code: 'dxf_not_found',
+        }
+      }
+
+      let parsed = parsedDxfCache.get(target.filename)
+      if (!parsed) {
+        parsed = parseDxfFloorPlan(target.source, { filename: target.filename })
+        parsedDxfCache.set(target.filename, parsed)
+      }
+      if (!parsed.ok) {
+        return { error: parsed.error, code: 'dxf_parse_failed' }
+      }
+
+      return queryDxfFloorPlan(parsed.plan, input)
+    },
+  })
 
   tools[clearSceneTool.name] = tool({
     description: surfaceDescription(clearSceneTool, 'chat'),

@@ -25,6 +25,7 @@ import {
   EFFORT_CONFIG,
   type PascalChatUIMessage,
 } from './chat-types'
+import { extractDxfFloorPlan } from './dxf-extractor'
 import { getSceneOperations, getSceneStore } from './scene-store-server'
 
 const MAX_ATTACHMENTS_PER_MESSAGE = 6
@@ -81,20 +82,35 @@ function isTextAttachment(mediaType: string, filename?: string): boolean {
   return false
 }
 
-function decodeDataUrlText(dataUrl: string): string | null {
+function isDxfAttachment(mediaType: string, filename?: string): boolean {
+  const lower = filename?.toLowerCase() ?? ''
+  return (
+    lower.endsWith('.dxf') ||
+    mediaType === 'application/dxf' ||
+    mediaType === 'image/vnd.dxf' ||
+    mediaType === 'application/x-dxf'
+  )
+}
+
+function decodeDataUrlFullText(dataUrl: string): string | null {
   const commaIndex = dataUrl.indexOf(',')
   if (commaIndex === -1) return null
   const header = dataUrl.slice(0, commaIndex)
   const payload = dataUrl.slice(commaIndex + 1)
   try {
-    const text = header.includes(';base64')
+    return header.includes(';base64')
       ? Buffer.from(payload, 'base64').toString('utf8')
       : decodeURIComponent(payload)
-    if (text.length <= MAX_INLINE_TEXT_CHARS) return text
-    return `${text.slice(0, MAX_INLINE_TEXT_CHARS)}\n... [truncated ${text.length - MAX_INLINE_TEXT_CHARS} chars]`
   } catch {
     return null
   }
+}
+
+function decodeDataUrlText(dataUrl: string): string | null {
+  const text = decodeDataUrlFullText(dataUrl)
+  if (text === null) return null
+  if (text.length <= MAX_INLINE_TEXT_CHARS) return text
+  return `${text.slice(0, MAX_INLINE_TEXT_CHARS)}\n... [truncated ${text.length - MAX_INLINE_TEXT_CHARS} chars]`
 }
 
 export function validateAttachmentParts(messages: PascalChatUIMessage[]): void {
@@ -137,6 +153,25 @@ function formatSelectedElementsSummary(elements: readonly ChatSelectedElement[])
     .join('; ')
 }
 
+export function collectDxfAttachments(
+  messages: PascalChatUIMessage[],
+): Array<{ filename: string; source: string }> {
+  const results: Array<{ filename: string; source: string }> = []
+  for (const message of messages) {
+    if (message.role !== 'user') continue
+    for (const part of message.parts) {
+      if (part.type !== 'file') continue
+      const mediaType = (part.mediaType ?? '').toLowerCase()
+      if (!isDxfAttachment(mediaType, part.filename)) continue
+      const source = decodeDataUrlFullText(part.url)
+      if (source !== null) {
+        results.push({ filename: part.filename ?? 'plan.dxf', source })
+      }
+    }
+  }
+  return results
+}
+
 export function prepareMessagesForModel(messages: PascalChatUIMessage[]): PascalChatUIMessage[] {
   return messages.map((message) => {
     if (message.role !== 'user') return message
@@ -159,6 +194,20 @@ export function prepareMessagesForModel(messages: PascalChatUIMessage[]): Pascal
       if (MODEL_NATIVE_IMAGE_TYPES.has(mediaType) || mediaType === 'application/pdf') {
         nextParts.push(part)
         continue
+      }
+
+      if (isDxfAttachment(mediaType, part.filename)) {
+        const fullText = decodeDataUrlFullText(part.url)
+        if (fullText !== null) {
+          const extracted = extractDxfFloorPlan(fullText, { filename: part.filename })
+          nextParts.push({
+            type: 'text',
+            text: extracted.ok
+              ? extracted.summary
+              : `[Attached DXF floor plan: ${part.filename ?? 'plan.dxf'} — ${extracted.error}]`,
+          })
+          continue
+        }
       }
 
       if (isTextAttachment(mediaType, part.filename)) {
@@ -214,10 +263,10 @@ export function buildChatInstructions(opts: {
     '- Inspect the current scene before making edits using the available read/query tools rather than assuming layout state.',
     '- Decide tool steps dynamically from the user request, attachments, and tool outputs/refusals; adapt if a tool reports missing prerequisites.',
     !hasAddObject
-      ? '- Note: `add_object` script authoring is not active on this server; when placing catalog items/furniture, use `design_brief` with `source: "catalog"` (or `place_design` when available) rather than leaving `source: "open"`.'
+      ? '- Note: `add_object` script authoring is not active on this server; place furniture and equipment directly from the built-in catalog using `search_assets`, `furnish_room`, `place_in_room`, `place_items`, and `place_by_relation` (do not refuse catalog items under an open brief).'
       : '',
     '- Coordinates are meters: X/Z are horizontal floor-plan axes and Y is vertical.',
-    '- When the user attaches floor plan files (images, PDFs, SVG, IFC, DXF, JSON), inspect room layouts, dimensions, openings, stairs, and levels before building or updating.',
+    '- When the user attaches floor plan files (images, PDFs, SVG, IFC, DXF, JSON), inspect room layouts, dimensions, openings, stairs, and levels before building or updating. Attached DXF files are pre-parsed into meters with [0, 0] at top-left (+x right/east, +z down/south) grouped by layer; use `inspect_dxf` (overviewOnly or filtered by layers/entityTypes) to inspect large DXF files without truncation.',
     '- Never fabricate scene facts, node IDs, dimensions, or tool outputs. If a tool returns an error or refusal, follow its guidance or explain what is missing.',
     '- If list_levels returns no levels (or a read reports no_site / no_levels), call add_level first and use the exact levelId it returns (or omit levelId when only one level exists).',
     readTools ? `- Available read/inspection tools: ${readTools}.` : '',
@@ -272,10 +321,18 @@ export async function runChatTurn(opts: {
   const modelId = process.env.PASCAL_CHAT_MODEL?.trim() || DEFAULT_CHAT_MODEL
   const effortCfg = EFFORT_CONFIG[effort]
 
+  const combinedMessages = mergeIncomingChatMessage(
+    thread.messages,
+    opts.incomingMessage,
+    opts.trigger,
+  )
+  validateAttachmentParts(combinedMessages)
+
   const [store, operations] = await Promise.all([getSceneStore(), getSceneOperations()])
   const toolSession = await createChatToolSession({
     sceneId: opts.sceneId,
     activeLevelId: opts.activeLevelId,
+    dxfAttachments: collectDxfAttachments(combinedMessages),
     store,
     operations,
   })
@@ -289,13 +346,6 @@ export async function runChatTurn(opts: {
   const startedAt = Date.now()
   let streamErrored = false
   try {
-    const combinedMessages = mergeIncomingChatMessage(
-      thread.messages,
-      opts.incomingMessage,
-      opts.trigger,
-    )
-    validateAttachmentParts(combinedMessages)
-
     const validatedMessages = (await validateUIMessages({
       messages: combinedMessages,
       tools: toolSession.tools,

@@ -227,7 +227,17 @@ export function ChatWorkspaceProvider({
       }
       const { messages, ...meta } = data.chat
       setThreads((prev) => prev.map((t) => (t.id === meta.id ? meta : t)))
-      setMessagesByThread((prev) => ({ ...prev, [threadId]: messages }))
+      setMessagesByThread((prev) => {
+        const current = prev[threadId]
+        if (
+          current &&
+          current.length === messages.length &&
+          current[current.length - 1]?.id === messages[messages.length - 1]?.id
+        ) {
+          return prev
+        }
+        return { ...prev, [threadId]: messages }
+      })
     },
     [sceneId],
   )

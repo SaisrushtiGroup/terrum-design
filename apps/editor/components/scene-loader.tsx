@@ -352,6 +352,25 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
 
   useEffect(() => {
     const source = new EventSource(`/api/scenes/${meta.id}/events`)
+    let pendingPayload: LiveSceneEvent | null = null
+    let applyTimer: ReturnType<typeof setTimeout> | null = null
+    let lastAppliedSignature: string | null = null
+
+    const flushPendingScene = () => {
+      applyTimer = null
+      const payload = pendingPayload
+      pendingPayload = null
+      if (!payload) return
+
+      const signature = sceneGraphSignature(payload.graph)
+      if (signature === lastAppliedSignature) return
+      lastAppliedSignature = signature
+      lastRemoteGraphJsonRef.current = signature
+      suppressRemoteSaveUntilRef.current = Date.now() + 2500
+      applySceneGraphToEditor(payload.graph)
+      setConflict(false)
+      setSaveError(null)
+    }
 
     source.addEventListener('scene', (event) => {
       let payload: LiveSceneEvent
@@ -365,15 +384,13 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
 
       versionRef.current = payload.version
       serverNodeCountRef.current = countGraphNodes(payload.graph)
-      const signature = sceneGraphSignature(payload.graph)
       // SSE can deliver our save before its HTTP response. Reapplying that
       // graph would reset tools and selection while the user keeps editing.
       if (isPendingSceneGraphEcho(payload.graph, pendingGraphSignaturesRef.current)) return
-      lastRemoteGraphJsonRef.current = signature
-      suppressRemoteSaveUntilRef.current = Date.now() + 2500
-      applySceneGraphToEditor(payload.graph)
-      setConflict(false)
-      setSaveError(null)
+
+      pendingPayload = payload
+      if (applyTimer !== null) clearTimeout(applyTimer)
+      applyTimer = setTimeout(flushPendingScene, 120)
     })
 
     source.addEventListener('error', () => {
@@ -382,7 +399,10 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
       }
     })
 
-    return () => source.close()
+    return () => {
+      if (applyTimer !== null) clearTimeout(applyTimer)
+      source.close()
+    }
   }, [meta.id])
 
   const handleThumb = useCallback(

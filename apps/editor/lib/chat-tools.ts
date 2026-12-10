@@ -377,6 +377,7 @@ function shoelaceArea(polygon: Array<[number, number]>): number {
 export interface ChatToolSession {
   sceneId: string
   sceneName: string
+  activeLevelId: string | null
   tools: ToolSet
   toolCatalog: Record<string, ChatToolMetadata>
   dispose: () => void
@@ -428,10 +429,16 @@ export async function createChatToolSession(opts: {
       : {}),
   }
 
+  const verifiedActiveLevelId =
+    opts.activeLevelId &&
+    (snapshot.nodes[opts.activeLevelId] as { type?: unknown } | undefined)?.type === 'level'
+      ? opts.activeLevelId
+      : null
+
   const detached = openDetachedScene(snapshot, {
     base: { kind: 'authority', seq: stored.version },
     context: {
-      activeLevelId: opts.activeLevelId ?? null,
+      activeLevelId: verifiedActiveLevelId,
       selection: [],
       units: 'metric',
       catalogVersion: '1',
@@ -453,7 +460,7 @@ export async function createChatToolSession(opts: {
   const sceneOps = createSceneOperations({
     bridge,
     store: opts.store,
-    activeLevelId: () => opts.activeLevelId ?? null,
+    activeLevelId: () => verifiedActiveLevelId,
   })
 
   const tools: ToolSet = {}
@@ -673,6 +680,7 @@ export async function createChatToolSession(opts: {
   return {
     sceneId: stored.id,
     sceneName: stored.name,
+    activeLevelId: verifiedActiveLevelId,
     tools: serializeToolCalls(tools, opts.store),
     toolCatalog: getChatToolCatalog(),
     dispose: () => detached.dispose(),

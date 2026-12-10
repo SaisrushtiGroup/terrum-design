@@ -134,6 +134,55 @@ describe('createChatToolSession', () => {
       session.dispose()
     }
   })
+
+  test('ignores stale or non-existent activeLevelId when opening a session on an empty scene', async () => {
+    const store = makeSceneStore()
+    const operations = createSceneOperations({ store })
+
+    const saved = await operations.saveScene({
+      id: 'scene-empty-1',
+      name: 'Empty Floor Plan',
+      graph: { nodes: {}, rootNodeIds: [] } as never,
+    })
+
+    const session = await createChatToolSession({
+      sceneId: saved.id,
+      activeLevelId: 'level_812v0z7fkxlnkmy5',
+      store,
+      operations,
+    })
+    expect(session).not.toBeNull()
+    if (!session) return
+
+    try {
+      expect(session.activeLevelId).toBeNull()
+
+      const added = (await session.tools.add_level!.execute!(
+        { name: 'Ground Floor' },
+        { toolCallId: 'tc-lvl', messages: [] },
+      )) as { levelId?: string; error?: string }
+      expect(added.error).toBeUndefined()
+      expect(added.levelId).toBeDefined()
+
+      // Omitting levelId falls back to the newly created level instead of the stale activeLevelId.
+      const room = (await session.tools.create_room!.execute!(
+        {
+          name: 'Utility',
+          polygon: [
+            [0, 0],
+            [3, 0],
+            [3, 2],
+            [0, 2],
+          ],
+        },
+        { toolCallId: 'tc-room', messages: [] },
+      )) as { zoneId?: string; error?: string }
+      expect(room.error).toBeUndefined()
+      expect(room.zoneId).toBeDefined()
+    } finally {
+      session.dispose()
+    }
+  })
 })
 
 describe('floor plan attachment normalization', () => {

@@ -219,6 +219,7 @@ export function buildChatInstructions(opts: {
     '- Coordinates are meters: X/Z are horizontal floor-plan axes and Y is vertical.',
     '- When the user attaches floor plan files (images, PDFs, SVG, IFC, DXF, JSON), inspect room layouts, dimensions, openings, stairs, and levels before building or updating.',
     '- Never fabricate scene facts, node IDs, dimensions, or tool outputs. If a tool returns an error or refusal, follow its guidance or explain what is missing.',
+    '- If list_levels returns no levels (or a read reports no_site / no_levels), call add_level first and use the exact levelId it returns (or omit levelId when only one level exists).',
     readTools ? `- Available read/inspection tools: ${readTools}.` : '',
     editTools ? `- Available editing tools: ${editTools}.` : '',
   ]
@@ -312,7 +313,7 @@ export async function runChatTurn(opts: {
         sceneId: toolSession.sceneId,
         sceneName: toolSession.sceneName,
         mode,
-        activeLevelId: opts.activeLevelId,
+        activeLevelId: toolSession.activeLevelId,
         selectedElements:
           opts.selectedElements && opts.selectedElements.length > 0
             ? opts.selectedElements

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, jest, test } from 'bun:test'
+import type { ElementLike } from '@pascal-app/core'
 import {
   type AnyNodeId,
   clearSceneHistory,
   defineElementType,
-  type ElementNode,
   type FloorplanPalette,
   LevelNode,
   nodeRegistry,
@@ -126,7 +126,7 @@ function seed() {
   clearSceneHistory()
 }
 
-const element = (id: string = SET) => useScene.getState().nodes[id as AnyNodeId] as ElementNode
+const element = (id: string = SET) => useScene.getState().nodes[id as AnyNodeId] as ElementLike
 
 async function pointer(target: Element, type: string, clientX: number) {
   const init = { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX }
@@ -145,7 +145,7 @@ async function startHeightDrag() {
   return label
 }
 const preview = (id: string = SET) =>
-  useLiveNodeOverrides.getState().overrides.get(id)?.placements as ElementNode['placements']
+  useLiveNodeOverrides.getState().overrides.get(id)?.placements as ElementLike['placements']
 
 test.each([
   // Selecting another row cancels the drag on its own row.
@@ -221,4 +221,26 @@ test('the floor plan draws one footprint per row, selects the row by address and
     useLiveNodeOverrides.getState().set(SET, { placements: { ...placements, rows } }),
   )
   expect(span()).toEqual([12.5, 15.5])
+})
+
+test('parameter scopes group fields and an override dot resets by deleting the instance value', async () => {
+  seed()
+  useViewer.getState().setSelectedSubId(null)
+  useScene.getState().updateNode('element-type_rack', {
+    paramSchema: [{ id: 'height', kind: 'number', default: 2, axis: 'y', scope: 'type' }],
+  })
+  useScene.getState().updateNode(SET, { params: { height: 4 } })
+  clearSceneHistory()
+  await act(async () => root.render(<ParametricInspector />))
+  expect(container.textContent).toContain('Type parameters')
+  expect(container.textContent).toContain('Instance parameters')
+  const reset = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Reset to type value"]',
+  )
+  expect(reset).not.toBeNull()
+  await act(async () => reset!.click())
+  expect(element().params).not.toHaveProperty('height')
+  expect(container.querySelector('button[aria-label="Reset to type value"]')).toBeNull()
+  await act(async () => useScene.temporal.getState().undo())
+  expect(element().params.height).toBe(4)
 })

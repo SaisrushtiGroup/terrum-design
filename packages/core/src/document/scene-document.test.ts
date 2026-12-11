@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { familyVersionFields } from '../ingress/family-versions'
 import { changedNodeKeys } from '../runtime/record-edits'
 import type { SceneMaterial } from '../schema/scene-material'
 import type { AnyNode, AnyNodeId } from '../schema/types'
@@ -11,7 +12,13 @@ const id = (value: string) => value as AnyNodeId
 const node = (value: string, type = 'item', parentId: string | null = null, extra = {}): AnyNode =>
   ({ id: id(value), type, object: 'node', parentId, ...extra }) as AnyNode
 const plugins = { installedPlugins: [], hasExplicitPluginInstallState: false }
-const emptyParts = () => ({ nodes: {}, rootNodeIds: [], collections: {}, materials: {} })
+const emptyParts = () => ({
+  ...familyVersionFields(),
+  nodes: {},
+  rootNodeIds: [],
+  collections: {},
+  materials: {},
+})
 const empty = (): SceneSnapshot => ({ ...emptyParts(), ...plugins })
 const changes = { nodeCreates: [], nodeDeletes: [], nodeUpdates: [], materialChanges: [] }
 const patch = (extra: Partial<DocumentPatch>) => ({ ...changes, ...extra }) as DocumentPatch
@@ -288,29 +295,38 @@ describe('validation, ownership and subscriptions', () => {
     expect(before.nodes[id('item_a')]?.name).toBe('A')
     expect(doc.snapshot()).toBe(doc.snapshot())
   })
-  test('load migrates once, skips settlers, resets epoch and history; a failed load keeps state', () => {
-    const migrations: SceneSnapshot[] = []
+  test('canonical load skips settlers, resets epoch and history; a failed load keeps state', () => {
     let settlements = 0
-    const migrate = (snapshot: SceneSnapshot) => {
-      migrations.push(snapshot)
-      return snapshot
-    }
-    const doc = new SceneDocument(undefined, { migrations: [migrate] })
+    const doc = new SceneDocument()
     doc.registerSettler(() => void settlements++)
     const oldEpoch = doc.revision().epoch
     expect(doc.load(fixture().snapshot()).origin).toBe('load')
     expect(doc.revision().epoch).not.toBe(oldEpoch)
-    expect([migrations.length, settlements]).toEqual([1, 0])
+    expect(settlements).toBe(0)
     const edit = doc.transact(local, rename('item_a', 'changed')).commit!
     doc.history.undo()
     doc.history.redo()
     doc.apply(edit.inverse, doc.revision(), local)
-    expect([migrations.length, settlements]).toEqual([1, 1])
+    expect(settlements).toBe(1)
     const broken = { ...empty(), collections: null } as unknown as SceneSnapshot
     expectRollback(doc, () => doc.load(broken))
     doc.load(empty())
     expect([doc.history.canUndo(), doc.history.canRedo()]).toEqual([false, false])
     expect(doc.byKind('item')).toEqual([])
+  })
+  test('load validates snapshot versions and shape before resolving bindings', () => {
+    const doc = fixture()
+    for (const section of ['nodes', 'collections', 'materials'] as const)
+      for (const value of [null, [], 'invalid']) {
+        const snapshot = { ...empty(), [section]: value } as unknown as SceneSnapshot
+        expectRollback(doc, () => doc.load(snapshot), `Invalid snapshot ${section}`)
+      }
+    const outdated = {
+      ...empty(),
+      familyVersions: { element: 0 },
+      nodes: null,
+    } as unknown as SceneSnapshot
+    expectRollback(doc, () => doc.load(outdated), 'requires current family versions')
   })
   test('replay settlers derive state from a load without adding history', () => {
     const doc = new SceneDocument()
@@ -456,3 +472,44 @@ test('value edits reuse history index priorities and preserve retained queries a
     random.mockRestore()
   }
 })
+
+for (const publication of ['edit', 'load', 'loadChunked'] as const)
+  test(`document ${publication} notifications reject writes until replay settlers run`, async () => {
+    const doc = fixture()
+    const snapshot = doc.snapshot()
+    const loaded = {
+      ...snapshot,
+      nodes: { ...snapshot.nodes, item_a: { ...snapshot.nodes.item_a!, name: 'Loaded' } },
+    }
+    const rejected: string[] = []
+    const committed: string[] = []
+    let attempting = false
+    const attempt = () => {
+      if (attempting) return
+      attempting = true
+      try {
+        doc.transact(local, rename('item_a', 'Reentrant'))
+      } catch (error) {
+        rejected.push((error as Error).message)
+      } finally {
+        attempting = false
+      }
+    }
+    const stops = [
+      doc.subscribe((commit) => {
+        committed.push(commit.kind)
+        attempt()
+      }),
+      doc.subscribeNode(id('item_a'), attempt),
+      doc.subscribeKind('item', attempt),
+    ]
+    if (publication === 'edit') doc.transact(local, rename('item_a', 'Edited'))
+    else if (publication === 'load') doc.load(loaded)
+    else await doc.loadChunked(loaded)
+    for (const stop of stops) stop()
+    expect(rejected).toEqual(Array(3).fill('Cannot write during document notification'))
+    expect(committed).toEqual([publication === 'edit' ? 'edit' : 'load'])
+    expect(doc.get(id('item_a'))?.name).toBe(publication === 'edit' ? 'Edited' : 'Loaded')
+    doc.transact(local, rename('item_a', 'After notification'))
+    expect(doc.get(id('item_a'))?.name).toBe('After notification')
+  })

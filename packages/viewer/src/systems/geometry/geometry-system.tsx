@@ -6,7 +6,9 @@ import {
   findLevelAncestorId,
   type GeometryContext,
   getEffectiveNode,
+  isElementNode,
   levelBaseElevationAt,
+  nodeGeometryChanged,
   nodeRegistry,
   noteLevelBaseConsumer,
   type SurfaceRole,
@@ -22,6 +24,7 @@ import { FrontSide, type Group, type Material, type Mesh, type Object3D } from '
 import { useViewerEngine } from '../../components/viewer/viewer-island'
 import { disposeObject3DResources } from '../../lib/dispose-object3d'
 import { applyElementGroupTransform } from '../../lib/element-group-transform'
+import { sameGeometryShape } from '../../lib/geometry-shape-hash'
 import { readPlainWorkerGeometry } from '../../lib/geometry-workers'
 import {
   type ColorPreset,
@@ -35,6 +38,7 @@ import { timeSpan } from '../../lib/perf-tracks'
 import { plainGeometryToObject3D } from '../../lib/plain-geometry'
 import { createSceneSupportHeightSampler } from '../../lib/scene-support-height'
 import useViewer from '../../store/use-viewer'
+import { notifyNodeGeometryRebuilt } from './geometry-rebuild-notifications'
 
 /**
  * Generic geometry system.
@@ -84,6 +88,7 @@ export const GeometrySystem = () => {
   // but its geometry inputs are unchanged — e.g. an item reparenting onto a
   // shelf dirties the shelf without altering its boards.
   const builtGeometryKeyRef = useRef<Map<string, GeometryBuildCacheEntry>>(new Map())
+  const roomNodes = useRef(new WeakMap<Object3D, AnyNode>())
   const liveBuildIds = useRef<Set<AnyNodeId>>(new Set())
 
   useEffect(() => {
@@ -94,17 +99,17 @@ export const GeometrySystem = () => {
       if (node && nodeRegistry.get(node.type)?.geometry) liveBuildIds.current.add(id)
       if (node?.type === 'element-type')
         for (const user of useScene.document.byType(id)) invalidate(user.id, seen)
-      if (node?.type === 'element') {
+      if (isElementNode(node)) {
         if (node.hostedBy) invalidate(node.hostedBy.hostId, seen)
         for (const child of useScene.document.byHost(id)) invalidate(child.id, seen)
       }
     }
     const unsubscribeTransforms = useLiveTransforms.subscribe((state, previous) => {
-      if (!useScene.document.hasKind('element')) return
+      if (!useScene.document.hasElements()) return
       for (const id of new Set([...state.transforms.keys(), ...previous.transforms.keys()])) {
         if (
           state.transforms.get(id) !== previous.transforms.get(id) &&
-          useScene.document.get(id as AnyNodeId)?.type === 'element'
+          isElementNode(useScene.document.get(id as AnyNodeId))
         )
           invalidate(id as AnyNodeId)
       }
@@ -126,7 +131,7 @@ export const GeometrySystem = () => {
     () =>
       registerMaterialCacheCleanup(() => {
         builtGeometryKeyRef.current.clear()
-        for (const [kind, definition] of nodeRegistry.entries()) {
+        for (const [kind, definition] of nodeRegistry.kindEntries()) {
           if (!definition.geometry) continue
           for (const node of useScene.document.byKind(kind)) useScene.getState().markDirty(node.id)
         }
@@ -143,7 +148,7 @@ export const GeometrySystem = () => {
   // them, but dropping them silently breaks appearance-mode switching.
   // biome-ignore lint/correctness/useExhaustiveDependencies: shading/textures/colorPreset/sceneTheme are intentional re-run triggers; removing them stops geometry from rebuilding on appearance change.
   useEffect(() => {
-    for (const [kind, definition] of nodeRegistry.entries()) {
+    for (const [kind, definition] of nodeRegistry.kindEntries()) {
       if (!definition.geometry) continue
       for (const node of useScene.document.byKind(kind)) useScene.getState().markDirty(node.id)
     }
@@ -157,7 +162,7 @@ export const GeometrySystem = () => {
   // unrelated material edit doesn't churn the whole scene.
   useEffect(() => {
     void sceneMaterials
-    for (const [kind, definition] of nodeRegistry.entries()) {
+    for (const [kind, definition] of nodeRegistry.kindEntries()) {
       if (!definition.geometry) continue
       for (const node of useScene.document.byKind(kind)) {
         if (!nodeReferencesSceneMaterial(node)) continue
@@ -261,7 +266,7 @@ export const GeometrySystem = () => {
       // that drives its mesh through `def.geometry` (fence, shelf, item)
       // now smooths drags through this single line.
       const effectiveNode = getEffectiveNode(node)
-      if (effectiveNode.type === 'element') applyElementGroupTransform(group, effectiveNode.id)
+      if (isElementNode(effectiveNode)) applyElementGroupTransform(group, effectiveNode.id)
 
       // Skip the rebuild when the geometry inputs are unchanged (kinds that
       // opt in via `def.geometryKey`). Fold in the global rendering inputs so
@@ -274,6 +279,8 @@ export const GeometrySystem = () => {
         if (shouldReuseGeometryBuild(builtGeometryKeyRef.current, id, group, builtKey)) {
           liveBuildIds.current.delete(id as AnyNodeId)
           if (dirtyNodes.has(id)) clearDirty(id as AnyNodeId)
+          if (['slab', 'ceiling', 'roof', 'roof-segment'].includes(node.type))
+            notifyNodeGeometryRebuilt(id, false)
           continue
         }
       }
@@ -328,6 +335,11 @@ export const GeometrySystem = () => {
         applyDefaultSurfaceRole(built, def.surfaceRole, colorPreset, sceneTheme)
       }
 
+      const cover = ['slab', 'ceiling', 'roof', 'roof-segment'].includes(node.type)
+      const roomShape =
+        cover &&
+        (nodeGeometryChanged(effectiveNode, roomNodes.current.get(group)) ||
+          !sameChildShapes(group, built))
       disposeChildren(group)
       for (const child of [...built.children]) {
         markGeometryBuildOutput(child)
@@ -345,6 +357,10 @@ export const GeometrySystem = () => {
 
       liveBuildIds.current.delete(id as AnyNodeId)
       if (dirtyNodes.has(id)) clearDirty(id as AnyNodeId)
+      if (cover) {
+        roomNodes.current.set(group, effectiveNode)
+        notifyNodeGeometryRebuilt(id, roomShape)
+      }
     }
     if (rebuiltGeometry) bumpGeometryRevision()
   }, 2)
@@ -372,7 +388,7 @@ function nodeReferencesSceneMaterial(node: AnyNode): boolean {
   const hasSceneRef = (slots?: Record<string, string>) =>
     slots ? Object.values(slots).some((ref) => ref.startsWith('scene:')) : false
   if (hasSceneRef((node as { slots?: Record<string, string> }).slots)) return true
-  if (node.type !== 'element') return false
+  if (!isElementNode(node)) return false
   const type = node.typeId ? useScene.document.get(node.typeId) : undefined
   if (type?.type === 'element-type') {
     if (hasSceneRef(type.slots)) return true
@@ -467,6 +483,7 @@ function buildGeometryContext(
     return sampler(x, z)
   }
   return {
+    sceneNodes: nodes,
     resolve,
     hosted: (id) => useScene.document.byHost(id).map((child) => getEffectiveNode(child)),
     children,
@@ -589,4 +606,22 @@ export function shouldReuseGeometryBuild(
   delete group.userData.__geometryDisposed
   cache.set(id, { group, key })
   return false
+}
+
+/** Compare before disposal so dependency-driven reshapes count, but material rebuilds do not. */
+function sameChildShapes(a: Object3D, b: Object3D): boolean {
+  const children = a.children.filter((child) => child.userData.__fromGeometry)
+  return (
+    children.length === b.children.length &&
+    children.every((child, index) => {
+      const other = b.children[index]!
+      return (
+        child.position.equals(other.position) &&
+        child.quaternion.equals(other.quaternion) &&
+        child.scale.equals(other.scale) &&
+        sameGeometryShape((child as Mesh).geometry, (other as Mesh).geometry) &&
+        sameChildShapes(child, other)
+      )
+    })
+  )
 }

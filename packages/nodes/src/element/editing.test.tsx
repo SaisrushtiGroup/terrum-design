@@ -1,9 +1,9 @@
 import { beforeEach, expect, spyOn, test } from 'bun:test'
+import type { ElementLike } from '@pascal-app/core'
 import {
   clearSceneHistory,
   cutOpening,
   defineElementType,
-  type ElementNode,
   LevelNode,
   placeElementSet,
   useLiveNodeOverrides,
@@ -78,12 +78,12 @@ const front = (z: number, cutMode: 'none' | 'analytic-2d') => ({
   thickness: 0.2,
   cutMode,
 })
-const element = () => useScene.getState().nodes[SET] as ElementNode
+const element = () => useScene.getState().nodes[SET] as ElementLike
 const rowOf = (placementId: string) =>
   element().placements!.rows.find((row) => row.placementId === placementId)!
 const previewOf = (placementId: string) =>
   (useLiveNodeOverrides.getState().overrides.get(SET)
-    ?.placements as ElementNode['placements'])!.rows.find((row) => row.placementId === placementId)!
+    ?.placements as ElementLike['placements'])!.rows.find((row) => row.placementId === placementId)!
     .paramOverrides
 const history = () => useScene.temporal.getState().pastStates.length
 
@@ -124,7 +124,7 @@ test('selecting a placement row shows generated identity, parameter and repetiti
   useViewer.getState().setSelection({ selectedIds: [SET], selectedSubId: ROW })
   const { html, sliders, actions } = renderInspector()
 
-  for (const copy of ['Identity', 'Parameters', 'Repetition', 'Communications appliance'])
+  for (const copy of ['Identity', 'Instance parameters', 'Repetition', 'Communications appliance'])
     expect(html).toContain(copy)
   expect(html).toContain('Server rack')
   expect(html).toContain('value="Rack 8"')
@@ -190,9 +190,9 @@ test('Detach part selects the new standalone element in one undo step and leaves
 
   const selected = useViewer.getState().selection.selectedIds
   expect(selected).toHaveLength(1)
-  const standalone = useScene.getState().nodes[selected[0] as ElementNode['id']] as ElementNode
+  const standalone = useScene.getState().nodes[selected[0] as ElementLike['id']] as ElementLike
   expect([standalone.type, standalone.partOf, standalone.placements]).toEqual([
-    'element',
+    'communications-appliance',
     undefined,
     undefined,
   ])

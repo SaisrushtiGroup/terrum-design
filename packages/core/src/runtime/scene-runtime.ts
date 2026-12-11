@@ -130,6 +130,8 @@ export function loadCanonicalSnapshot(store: SceneStore, snapshot: SceneSnapshot
       materials: snapshot.materials,
       installedPlugins: [...snapshot.installedPlugins],
       hasExplicitPluginInstallState: snapshot.hasExplicitPluginInstallState ?? false,
+      familyVersions: snapshot.familyVersions,
+      quarantine: snapshot.quarantine,
       hydrationToken: null,
       hydrationId: null,
       readOnly: false,

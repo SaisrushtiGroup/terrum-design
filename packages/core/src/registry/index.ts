@@ -70,6 +70,7 @@ export {
   type CloneNodesIntoResult,
   cloneNodesInto,
   collectSubtree,
+  nodeReferencesTarget,
   type Subtree,
   withoutSourceIdentity,
 } from './subtree'
@@ -130,6 +131,10 @@ export type {
   HostableConfig,
   IconRef,
   InspectorExtension,
+  IntentConfig,
+  IntentTopConfig,
+  IntentTopPlacement,
+  IntentTopReset,
   Issue,
   KeyboardAction,
   KeyboardActions,

@@ -29,6 +29,7 @@ import {
   createSceneStore,
   nextSceneOperationState,
   prepareSceneSnapshot,
+  prepareSceneSnapshotChunked,
   runAsSettledSceneStep,
   type SceneCollectionPatch,
   type SceneMaterialPatch,
@@ -50,6 +51,7 @@ export {
   createSceneStore,
   nextSceneOperationState,
   prepareSceneSnapshot,
+  prepareSceneSnapshotChunked,
   runAsSettledSceneStep,
   type SceneCollectionPatch,
   type SceneMaterialPatch,
@@ -346,6 +348,8 @@ export function applySceneSnapshot(
         installedPlugins: snapshot.installedPlugins,
         hasExplicitPluginInstallState: options.explicitPluginInstallState,
         materials: snapshot.materials,
+        familyVersions: snapshot.familyVersions,
+        quarantine: snapshot.quarantine,
       }),
     )
     useScene.temporal.getState().clear()
